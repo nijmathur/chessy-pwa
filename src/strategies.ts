@@ -179,7 +179,7 @@ export const STRATEGIES: Strategy[] = [
     icon: '⚔',
     title: 'The Opposition',
     shortDesc: "Force the opponent's king to give ground with direct opposition.",
-    thematicFen: '8/8/4k3/8/8/4K3/8/8 w - - 0 1',
+    thematicFen: '8/4k3/8/8/4K3/4P3/8/8 w - - 0 1',
     tips: [
       'Opposition: two kings face each other with one square between them.',
       'The player who does NOT have to move holds the opposition.',

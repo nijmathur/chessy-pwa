@@ -77,6 +77,16 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
         </div>
       </aside>
     </div>
+
+    <dialog class="promo-dialog" id="promo-dialog">
+      <h3>Promote pawn to:</h3>
+      <div class="promo-options">
+        <button data-piece="q">♕ Queen</button>
+        <button data-piece="r">♖ Rook</button>
+        <button data-piece="b">♗ Bishop</button>
+        <button data-piece="n">♘ Knight</button>
+      </div>
+    </dialog>
   `;
 
   const canvas = root.querySelector('#lesson-canvas') as HTMLCanvasElement;
@@ -88,6 +98,7 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
   let selected: string | null = null;
   let targets  = new Set<string>();
   let solved   = false;
+  let resetTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Auto-select the focus piece to show its moves
   if (focus) {
@@ -121,14 +132,30 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
     }
   };
 
-  function handleExploreClick(sq: string) {
+  function showPromoDialog(): Promise<'q' | 'r' | 'b' | 'n'> {
+    return new Promise((resolve) => {
+      const dialog = root.querySelector('#promo-dialog') as HTMLDialogElement;
+      dialog.showModal();
+      const handler = (e: Event) => {
+        const btn = (e.target as HTMLElement).closest('[data-piece]') as HTMLElement | null;
+        if (!btn) return;
+        dialog.removeEventListener('click', handler);
+        dialog.close();
+        resolve(btn.dataset.piece as 'q' | 'r' | 'b' | 'n');
+      };
+      dialog.addEventListener('click', handler);
+    });
+  }
+
+  async function handleExploreClick(sq: string) {
     if (targets.has(sq) && selected) {
-      const piece = chess.get(selected as any);
-      let promotion: 'q' | undefined;
+      const from = selected;
+      const piece = chess.get(from as any);
+      let promotion: 'q' | 'r' | 'b' | 'n' | undefined;
       if (piece && piece.type === 'p' && (sq[1] === '8' || sq[1] === '1')) {
-        promotion = 'q';
+        promotion = await showPromoDialog();
       }
-      const result = chess.move({ from: selected, to: sq, promotion });
+      const result = chess.move({ from, to: sq, promotion });
       if (result) {
         selected = null;
         targets  = new Set();
@@ -173,7 +200,9 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
       } else {
         feedbackEl.textContent = '✗ Not quite — try again!';
         feedbackEl.className   = 'lesson-feedback wrong';
-        setTimeout(() => {
+        if (resetTimer !== null) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          resetTimer = null;
           chess    = new Chess(startFen);
           selected = null;
           targets  = new Set();
@@ -222,6 +251,7 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
   });
 
   return () => {
+    if (resetTimer !== null) clearTimeout(resetTimer);
     board.destroy();
   };
 }

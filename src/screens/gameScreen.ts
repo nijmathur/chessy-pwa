@@ -139,13 +139,19 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     }
   }
 
+  const ANNOTATION_MARK: Record<string, string> = {
+    good: '✓', ok: '~', better: '?',
+  };
+
   function updateMoveHistory() {
     const pairs: string[] = [];
     for (let i = 0; i < moveHistory.length; i += 2) {
       const num = Math.floor(i / 2) + 1;
-      const w = moveHistory[i] ?? '';
-      const b = moveHistory[i + 1] ?? '';
-      pairs.push(`${num}. ${w.padEnd(7)} ${b}`);
+      const wMark = annotations[i] ? ANNOTATION_MARK[annotations[i]] ?? '' : '';
+      const bMark = annotations[i + 1] ? ANNOTATION_MARK[annotations[i + 1]] ?? '' : '';
+      const w = (moveHistory[i] ?? '') + wMark;
+      const b = (moveHistory[i + 1] ?? '') + bMark;
+      pairs.push(`${num}. ${w.padEnd(8)} ${b}`);
     }
     moveHistoryEl.textContent = pairs.join('\n');
     moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
@@ -167,11 +173,11 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     }
     const wCap = root.querySelector('#cap-white')!;
     const bCap = root.querySelector('#cap-black')!;
-    // White captured = black pieces missing
+    // White captured = black pieces missing; Black captured = white pieces missing
     wCap.textContent = Object.entries(counts.b).flatMap(([t, n]) =>
-      Array(Math.max(0, n)).fill(PIECE_NAMES[t] ?? t)).join('');
-    bCap.textContent = Object.entries(counts.w).flatMap(([t, n]) =>
       Array(Math.max(0, n)).fill({ p:'♟',n:'♞',b:'♝',r:'♜',q:'♛' }[t] ?? t)).join('');
+    bCap.textContent = Object.entries(counts.w).flatMap(([t, n]) =>
+      Array(Math.max(0, n)).fill(PIECE_NAMES[t] ?? t)).join('');
   }
 
   function showPromoDialog(): Promise<string> {
@@ -210,6 +216,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     // Clear previous suggestion
     suggestedFrom = suggestedTo = null;
     cachedBetterMove = null;
+    showingBetter = false;
     feedbackPanel.style.display = 'none';
     resetRateButtons();
 
@@ -283,6 +290,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
   function showFeedbackPanel(betterMove: string | null) {
     cachedBetterMove = betterMove;
+    showingBetter = false;
     resetRateButtons();
     betterTxt.style.display = 'none';
     betterTxt.textContent = '';
@@ -309,7 +317,10 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       btn.classList.add('active');
       const key = (btn as HTMLElement).dataset.key!;
       const ply = moveHistory.length - (chess.turn() === playerColor ? 2 : 1);
-      annotations[ply] = key;
+      if (ply >= 0) {
+        annotations[ply] = key;
+        updateMoveHistory();
+      }
     });
   });
 
@@ -406,6 +417,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   }
 
   return () => {
+    board.destroy();
     aiWorker.terminate();
     evalWorker?.terminate();
   };

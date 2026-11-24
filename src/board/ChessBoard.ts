@@ -30,10 +30,6 @@ const SUGGFR_CLR = 'rgba( 80,160,255,0.65)';
 const SUGGTO_CLR = 'rgba( 80,160,255,0.85)';
 const DOT_CLR    = 'rgba(  0,  0,  0,0.18)';
 
-export async function preloadPieces(): Promise<void> {
-  // Pieces are rendered as Unicode glyphs — no external resources needed.
-}
-
 export class ChessBoard {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -197,14 +193,17 @@ export class ChessBoard {
     ctx.font = `bold ${labelSize}px sans-serif`;
     ctx.shadowBlur = 0;
 
+    const leftCol   = state.playerColor === 'w' ? 0 : 7;
+    const bottomRow = state.playerColor === 'w' ? 0 : 7;
+
     for (let i = 0; i < 8; i++) {
       const col = i;
       const row = i;
 
       // Rank number — top-left corner of the leftmost square in that rank
       {
-        const { x, y } = colRowToPixel(0, row, sqSize, state.playerColor);
-        const isLight = (0 + row) % 2 === 1;
+        const { x, y } = colRowToPixel(leftCol, row, sqSize, state.playerColor);
+        const isLight = (leftCol + row) % 2 === 1;
         ctx.fillStyle = isLight ? DARK_SQ : LIGHT_SQ;
         ctx.textAlign    = 'left';
         ctx.textBaseline = 'top';
@@ -213,8 +212,8 @@ export class ChessBoard {
 
       // File letter — bottom-right corner of the bottom square in that file
       {
-        const { x, y } = colRowToPixel(col, 0, sqSize, state.playerColor);
-        const isLight = (col + 0) % 2 === 1;
+        const { x, y } = colRowToPixel(col, bottomRow, sqSize, state.playerColor);
+        const isLight = (col + bottomRow) % 2 === 1;
         ctx.fillStyle = isLight ? DARK_SQ : LIGHT_SQ;
         ctx.textAlign    = 'right';
         ctx.textBaseline = 'bottom';

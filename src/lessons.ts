@@ -28,7 +28,7 @@ export const LESSONS: Lesson[] = [
           "  • A pawn moves straight forward one square at a time.\n" +
           "  • On its very first move it may advance two squares.\n" +
           "  • Pawns can never move backward.\n\n" +
-          "The green dots show all the squares the pawn can reach.\n" +
+          "The dots show all the squares the pawn can reach.\n" +
           "Click one to try it!",
   },
   {
@@ -42,7 +42,7 @@ export const LESSONS: Lesson[] = [
           "  • It cannot move diagonally unless there is an enemy to capture.\n\n" +
           "Two enemy pawns sit diagonally ahead. You can capture either one,\n" +
           "or simply advance forward.\n\n" +
-          "Click any green square to continue.",
+          "Click any marked square to continue.",
   },
   {
     category: 'Piece Movement', icon: '♘',
@@ -54,7 +54,7 @@ export const LESSONS: Lesson[] = [
           "    then one square to the side (or vice-versa).\n" +
           "  • It is the ONLY piece that can jump over other pieces.\n" +
           "  • From the centre it can reach up to 8 squares.\n\n" +
-          "Notice the eight green dots forming a ring around the knight.\n" +
+          "Notice the eight dots forming a ring around the knight.\n" +
           "Click any one to jump there.",
   },
   {
@@ -67,7 +67,7 @@ export const LESSONS: Lesson[] = [
           "  • It can never change the colour of square it stands on.\n" +
           "  • Each side has two bishops — one light-squared, one dark-squared.\n\n" +
           "The bishop on e4 controls both diagonal directions across the whole board.\n" +
-          "Click any green square to move it.",
+          "Click any marked square to move it.",
   },
   {
     category: 'Piece Movement', icon: '♖',
@@ -79,7 +79,7 @@ export const LESSONS: Lesson[] = [
           "  • It cannot jump over other pieces.\n" +
           "  • Two rooks working together can be devastating — they cover\n" +
           "    entire ranks and files simultaneously.\n\n" +
-          "Click any green square to move the rook.",
+          "Click any marked square to move the rook.",
   },
   {
     category: 'Piece Movement', icon: '♕',
@@ -92,7 +92,7 @@ export const LESSONS: Lesson[] = [
           "  • From e4 on an empty board the queen reaches 27 squares!\n" +
           "  • Despite her power, never rush the queen out early —\n" +
           "    she can be chased and you'll lose time.\n\n" +
-          "Click any green square to move the queen.",
+          "Click any marked square to move the queen.",
   },
   {
     category: 'Piece Movement', icon: '♔',
@@ -104,7 +104,7 @@ export const LESSONS: Lesson[] = [
           "    horizontally, vertically, or diagonally.\n" +
           "  • The king can NEVER move into a square attacked by an enemy piece.\n" +
           "  • Kings may never stand adjacent to each other.\n\n" +
-          "Click any green square to move the king.",
+          "Click any marked square to move the king.",
   },
   // ── Special Moves ───────────────────────────────────────────────────────────
   {

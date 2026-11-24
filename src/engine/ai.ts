@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { minimax } from './minimax';
+import { minimax, type SearchContext, type TTEntry } from './minimax';
 
 /**
  * Time budget per difficulty level (milliseconds).
@@ -30,6 +30,10 @@ export function computeAiMove(
   const cfg   = DIFFICULTY[difficulty];
   const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
+  if (moves.length === 1) {
+    const m = moves[0];
+    return m.from + m.to + (m.promotion ?? '');
+  }
 
   // Random move at lower difficulties
   if (Math.random() < cfg.random) {
@@ -39,6 +43,7 @@ export function computeAiMove(
 
   const maximizingAi = aiColor === 'w';
   const deadline     = Date.now() + cfg.timeLimitMs;
+  const tt           = new Map<string, TTEntry>();
 
   // Shuffle root moves for variety among equal-score moves
   let rootMoves = [...moves].sort(() => Math.random() - 0.5);
@@ -48,23 +53,37 @@ export function computeAiMove(
   // After each completed depth, move the best move to the front of rootMoves.
   // This improves alpha-beta pruning on the next iteration.
   for (let depth = 1; depth <= 10; depth++) {
-    if (Date.now() >= deadline) break;
+    if (depth > 1 && Date.now() >= deadline) break;
 
+    const ctx: SearchContext = {
+      // Allow depth 1 to finish even under tight budgets so we never return an unsearched move
+      deadline: depth === 1 ? undefined : deadline,
+      aborted: false,
+      nodes: 0,
+      tt,
+    };
+
+    let alpha    = -999_999;
+    let beta     =  999_999;
     let bestVal  = maximizingAi ? -999_999 : 999_999;
-    let bestMove = rootMoves[0]; // fallback
+    let bestMove = rootMoves[0];
     let complete = true;
 
     for (const move of rootMoves) {
-      if (Date.now() >= deadline) { complete = false; break; }
+      if (depth > 1 && Date.now() >= deadline) { complete = false; break; }
 
       chess.move(move);
-      const val = minimax(chess, depth - 1, -999_999, 999_999, !maximizingAi);
+      const val = minimax(chess, depth - 1, alpha, beta, !maximizingAi, ctx);
       chess.undo();
+
+      if (ctx.aborted) { complete = false; break; }
 
       if ((maximizingAi && val > bestVal) || (!maximizingAi && val < bestVal)) {
         bestVal  = val;
         bestMove = move;
       }
+      if (maximizingAi) alpha = Math.max(alpha, bestVal);
+      else              beta  = Math.min(beta, bestVal);
     }
 
     // Only commit result if this depth finished without a time cut
@@ -72,6 +91,10 @@ export function computeAiMove(
       bestUci   = bestMove.from + bestMove.to + (bestMove.promotion ?? '');
       // Move the best move to front — gives better ordering on the next depth
       rootMoves = [bestMove, ...rootMoves.filter(m => m !== bestMove)];
+      // Forced mate found — no need to search deeper
+      if (Math.abs(bestVal) >= 90_000) break;
+    } else {
+      break;
     }
   }
 

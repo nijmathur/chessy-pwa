@@ -1,6 +1,5 @@
 import './styles/main.css';
 import './styles/screens.css';
-import { preloadPieces } from './board/ChessBoard';
 import { startScreen } from './screens/startScreen';
 import { gameScreen, type GameParams } from './screens/gameScreen';
 import { lessonsScreen } from './screens/lessonsScreen';
@@ -15,9 +14,11 @@ export interface NavEvent {
   params?: GameParams | LessonParams | TutorParams;
 }
 
+export type HistoryMode = 'push' | 'replace' | 'none';
+
 let currentCleanup: (() => void) | null = null;
 
-export function navigate(evt: NavEvent): void {
+export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void {
   currentCleanup?.();
   currentCleanup = null;
 
@@ -45,19 +46,21 @@ export function navigate(evt: NavEvent): void {
       break;
   }
 
-  history.pushState({ screen: evt.to, params: evt.params ?? null }, '', '#' + evt.to);
+  const state = { screen: evt.to, params: evt.params ?? null };
+  if (historyMode === 'push') {
+    history.pushState(state, '', '#' + evt.to);
+  } else if (historyMode === 'replace') {
+    history.replaceState(state, '', '#' + evt.to);
+  }
 }
 
 window.addEventListener('popstate', (e) => {
   if (e.state?.screen) {
-    navigate({ to: e.state.screen, params: e.state.params ?? undefined });
+    navigate({ to: e.state.screen, params: e.state.params ?? undefined }, 'none');
   } else {
-    navigate({ to: 'start' });
+    navigate({ to: 'start' }, 'none');
   }
 });
 
 // Boot
-(async () => {
-  await preloadPieces();
-  navigate({ to: 'start' });
-})();
+navigate({ to: 'start' }, 'replace');

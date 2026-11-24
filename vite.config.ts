@@ -25,16 +25,6 @@ export default defineConfig({
       skipWaiting: true,
       clientsClaim: true,
       cleanupOutdatedCaches: true,
-      runtimeCaching: [
-        {
-          urlPattern: /\/pieces\/.*\.svg$/,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'chessy-pieces-v1',
-            expiration: { maxAgeSeconds: 60 * 60 * 24 * 365 },
-          },
-        },
-      ],
     },
     devOptions: { enabled: true, type: 'module' },
   }), cloudflare()],

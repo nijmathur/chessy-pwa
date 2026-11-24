@@ -1,4 +1,4 @@
-import { Chess, type Move } from 'chess.js';
+import { Chess, type Move, type Square } from 'chess.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -32,8 +32,22 @@ const VAL: Record<string, number> = {
 function pn(type: string): string { return PIECE[type] ?? type; }
 
 function countAttackedPieces(chess: Chess, square: string): number {
-  return chess.moves({ verbose: true, square: square as any })
-    .filter(m => m.captured).length;
+  const sq = square as Square;
+  const piece = chess.get(sq);
+  if (!piece) return 0;
+
+  let count = 0;
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const target = board[r][f];
+      if (!target || target.color === piece.color) continue;
+      if (chess.attackers(target.square, piece.color).includes(sq)) {
+        count++;
+      }
+    }
+  }
+  return count;
 }
 
 function isOnBackRank(square: string, color: 'w' | 'b'): boolean {
@@ -54,11 +68,10 @@ function hasUndevelopedMinors(chess: Chess, color: 'w' | 'b'): boolean {
   });
 }
 
-function openingTip(chess: Chess, move: Move, playerColor: 'w' | 'b'): string | null {
-  // chess.history() already includes the current move
-  if (chess.history().length > 20) return null;
+function openingTip(chess: Chess, move: Move, playerColor: 'w' | 'b', fullMoveNumber: number): string | null {
+  if (fullMoveNumber > 10) return null;
 
-  if (move.piece === 'q' && chess.history().length <= 8) {
+  if (move.piece === 'q' && fullMoveNumber <= 4) {
     return 'Opening tip: avoid bringing your queen out early — it becomes a target and you lose time retreating it.';
   }
   if (move.piece === 'n' && (move.to[0] === 'a' || move.to[0] === 'h')) {
@@ -104,6 +117,7 @@ export function analyzePlayerMove(
     return { quality: 'good', headline: 'Move played.', detail: '', betterUci: null };
   }
 
+  const fullMoveNumber = chess.moveNumber();
   chess.move(moveObj);
 
   const pieceName = pn(moveObj.piece);
@@ -137,8 +151,6 @@ export function analyzePlayerMove(
     whatItDoes = `You develop your ${pieceName} off the back rank.`;
   } else if (moveObj.piece === 'p' && isCentralish(moveObj.to)) {
     whatItDoes = `You advance your pawn to ${moveObj.to}, contesting the center.`;
-  } else if (isCastle) {
-    whatItDoes = `You castle.`;
   } else {
     whatItDoes = `You move your ${pieceName} to ${moveObj.to}.`;
   }
@@ -171,7 +183,7 @@ export function analyzePlayerMove(
     assessment = 'This is a serious error that shifts the game in your opponent\'s favor. Let\'s look at what you should have played.';
   }
 
-  const tip = !isMate ? openingTip(chess, moveObj, playerColor) : null;
+  const tip = !isMate ? openingTip(chess, moveObj, playerColor, fullMoveNumber) : null;
 
   let detail = `${whatItDoes} ${assessment}`;
   if (tip) detail += `\n\n💡 ${tip}`;
@@ -258,6 +270,7 @@ export function analyzeAiMove(
   _aiColor: 'w' | 'b',
 ): AiMoveNarrative {
   const chess = new Chess(fenBeforeAiMove);
+  const fullMoveNumber = chess.moveNumber();
   const moveObj = chess.move({
     from: aiUci.slice(0, 2),
     to:   aiUci.slice(2, 4),
@@ -322,7 +335,7 @@ export function analyzeAiMove(
       detail: `My ${myPiece} now threatens one of your pieces. Make sure it's protected or move it to safety.`,
     };
   }
-  if ((moveObj.piece === 'n' || moveObj.piece === 'b') && chess.history().length <= 20) {
+  if ((moveObj.piece === 'n' || moveObj.piece === 'b') && fullMoveNumber <= 10) {
     return {
       headline: `I developed my ${myPiece} to ${moveObj.to}.`,
       detail: `In the opening, developing pieces quickly gives them more influence over the board. Central squares — d and e files — are especially valuable.`,
