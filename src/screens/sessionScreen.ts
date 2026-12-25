@@ -41,7 +41,7 @@ export function sessionScreen(root: HTMLElement): () => void {
     await next();
   });
 
-  interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string; theme?: Puzzle['theme']; }
+  interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string; theme?: Puzzle['theme']; lastCorrect?: boolean; }
   let cards: CardWithPuzzle[] = [];
   let current: { card: CardWithPuzzle | null; puzzle: Puzzle } | null = null;
   let selected: string | null = null;
@@ -96,20 +96,30 @@ export function sessionScreen(root: HTMLElement): () => void {
       current = { card: due[0], puzzle: cardToPuzzle(due[0]) };
       statusEl.textContent = due[0].kind === 'blunder'
         ? `Review — your own blunder (${done} done today)`
-        : `Second look — try again (${done} done today)`;
+        : due[0].lastCorrect === false
+          ? `Second look — try again (${done} done today)`
+          : `Review — scheduled practice (${done} done today)`;
     } else {
       // fresh puzzle — prefer one without a mastered card yet
       const mastered = new Set(cards.map(c => c.id));
       const pool = PUZZLES.filter(p => !mastered.has('puzzle:' + p.id));
       if (pool.length === 0) {
-        statusEl.textContent = 'All done for today — every card is scheduled. Come back tomorrow!';
+        // Everything has been practised — show when the next review is due.
+        const nextDue = cards.filter(c => c.id.startsWith('puzzle:') || c.kind === 'puzzle')
+          .reduce((min, c) => Math.min(min, c.due), Infinity);
+        const when = Number.isFinite(nextDue)
+          ? new Date(nextDue).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })
+          : 'soon';
+        statusEl.textContent = `All ${PUZZLES.length} puzzles practised — next review is due ${when}.`;
         boardArea.style.display = 'none';
-        infoEl.textContent = '';
+        infoEl.textContent = 'Completed puzzles never repeat as new — they only return as scheduled reviews. Blunder Gym adds your own game mistakes.';
+        nextBtn.style.display = 'none';
         return;
       }
       const puzzle = pool[Math.floor(Math.random() * pool.length)];
       current = { card: null, puzzle };
-      statusEl.textContent = `New puzzle (${done} done today)`;
+      const seen = cards.filter(c => c.id.startsWith('puzzle:')).length;
+      statusEl.textContent = `New puzzle (${done} done today · ${seen}/${PUZZLES.length} seen)`;
     }
     await renderPuzzle();
   }
@@ -188,7 +198,7 @@ export function sessionScreen(root: HTMLElement): () => void {
     }
 
     if (current.card) {
-      const updated = grade(current.card, correct);
+      const updated = { ...grade(current.card, correct), lastCorrect: correct };
       await dbPut('cards', updated);
     } else {
       // start tracking this puzzle as a card — keep its metadata so the
@@ -199,6 +209,7 @@ export function sessionScreen(root: HTMLElement): () => void {
         answer: current.puzzle.answer,
         teaching: current.puzzle.teaching,
         theme: current.puzzle.theme,
+        lastCorrect: correct,
       });
     }
 

@@ -78,6 +78,7 @@ export function startScreen(root: HTMLElement): () => void {
           Full details: Privacy Promise and Terms of Use in the public
           repository (docs/PRIVACY.md, docs/TERMS.md).
         </p>
+        <p class="privacy-fine" id="build-stamp">Build: ${typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'dev'}</p>
         <div class="panel-btns">
           <button class="btn-secondary" id="privacy-close-btn">Close</button>
         </div>

@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { cloudflare } from "@cloudflare/vite-plugin";
 
 export default defineConfig({
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   plugins: [VitePWA({
     registerType: 'autoUpdate',
     manifest: {
