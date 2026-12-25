@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Chess } from 'chess.js';
 import { PUZZLES, puzzlesForBand, THEMES } from './puzzles';
 import { applyMove } from '../board/moveGuard';
+import { attackersOn } from '../engine/explanations';
 
 describe('puzzle data integrity', () => {
   it('every puzzle: FEN parses, is not game over, answer is legal via applyMove', () => {
@@ -24,6 +25,22 @@ describe('puzzle data integrity', () => {
       });
       expect(r, `${p.id}: answer must apply`).not.toBeNull();
       expect(c.isCheckmate(), `${p.id}: answer must MATE`).toBe(true);
+    }
+  });
+
+  it('theme checks: forks really fork, discoveries really discover, skewers check', () => {
+    for (const p of PUZZLES) {
+      if (p.theme === 'fork') {
+        const c = new Chess(p.fen);
+        const r = applyMove(c, { from: p.answer.slice(0, 2), to: p.answer.slice(2, 4), promotion: p.answer[4] });
+        expect(r, p.id).not.toBeNull();
+        expect(attackersOn(c, r!.to), `${p.id}: answer must attack 2+ pieces`).toBeGreaterThanOrEqual(2);
+      }
+      if (p.theme === 'discovered' || p.theme === 'skewer') {
+        const c = new Chess(p.fen);
+        applyMove(c, { from: p.answer.slice(0, 2), to: p.answer.slice(2, 4), promotion: p.answer[4] });
+        expect(c.inCheck(), `${p.id}: answer must give check`).toBe(true);
+      }
     }
   });
 

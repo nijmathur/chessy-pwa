@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
-import { dbAll, dbPut, dbDelete } from '../storage/db';
+import { dbAll, dbPut, dbDelete, dbGet } from '../storage/db';
 import { newCard, grade, pickDue, isDue, type Card } from '../learning/srs';
 import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
 
@@ -50,9 +50,12 @@ export function sessionScreen(root: HTMLElement): () => void {
   let killed = false;
   let done = 0;
   let boardFen: string | null = null;   // position after the attempted move
+  let levelBand = 2;                     // from the placement test (default L2)
 
   (async () => {
     cards = await sanitizeCards(await dbAll<CardWithPuzzle>('cards'));
+    const placement = await dbGet<{ band: number }>('profile', 'placement').catch(() => undefined);
+    if (placement?.band) levelBand = placement.band;
     await next();
   })();
 
@@ -102,7 +105,10 @@ export function sessionScreen(root: HTMLElement): () => void {
     } else {
       // fresh puzzle — prefer one without a mastered card yet
       const mastered = new Set(cards.map(c => c.id));
-      const pool = PUZZLES.filter(p => !mastered.has('puzzle:' + p.id));
+      // unseen puzzles, nearest to the player's level first
+      const pool = PUZZLES
+        .filter(p => !mastered.has('puzzle:' + p.id))
+        .sort((a, b) => Math.abs(a.band - levelBand) - Math.abs(b.band - levelBand));
       if (pool.length === 0) {
         // Everything has been practised — show when the next review is due.
         const nextDue = cards.filter(c => c.id.startsWith('puzzle:') || c.kind === 'puzzle')
@@ -116,7 +122,9 @@ export function sessionScreen(root: HTMLElement): () => void {
         nextBtn.style.display = 'none';
         return;
       }
-      const puzzle = pool[Math.floor(Math.random() * pool.length)];
+      // take from the closest band: random among the top of the sorted pool
+      const nearest = pool.filter(p => Math.abs(p.band - levelBand) === Math.abs(pool[0].band - levelBand));
+      const puzzle = nearest[Math.floor(Math.random() * nearest.length)];
       current = { card: null, puzzle };
       const seen = cards.filter(c => c.id.startsWith('puzzle:')).length;
       statusEl.textContent = `New puzzle (${done} done today · ${seen}/${PUZZLES.length} seen)`;

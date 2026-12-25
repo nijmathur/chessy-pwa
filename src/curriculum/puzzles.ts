@@ -56,18 +56,18 @@ export const PUZZLES: Puzzle[] = [
   // ── Forks (band 2) ──────────────────────────────────────────────────────────
   {
     id: 'f-family', band: 2, theme: 'fork',
-    fen: 'r3k2r/8/8/8/8/8/8/RN2K2R w KQkq - 0 1',
-    answer: 'b1c3', teaching: 'The family fork: a knight in the middle of the enemy camp attacks everything.',
+    fen: 'r5k1/7r/8/8/4N3/8/8/4K3 w - - 0 1',
+    answer: 'e4f6', teaching: 'The family fork: the knight checks the king and attacks the rook on h7 at once.',
   },
   {
     id: 'f-pawn-fork', band: 2, theme: 'fork',
-    fen: '2b1k3/8/4r3/8/3P4/8/8/3K4 w - - 0 1',
-    answer: 'd4d5', teaching: 'Push the pawn — it forks the bishop on c6 AND the rook on e6. Even pawns fork.',
+    fen: '4k3/8/2n1r3/8/3PP3/8/8/4K3 w - - 0 1',
+    answer: 'd4d5', teaching: 'Push the pawn — it attacks the knight on c6 AND the rook on e6, and the e4 pawn defends it.',
   },
   {
     id: 'f-queen-fork', band: 2, theme: 'fork',
-    fen: '4k3/8/8/8/8/8/8/3QK3 w - - 0 1',
-    answer: 'd1d8', teaching: 'The queen attacks along any line — put it where king and piece share a line.',
+    fen: 'r3k3/8/8/8/8/8/8/4K2Q w - - 0 1',
+    answer: 'h1e4', teaching: 'The queen checks the king and attacks the rook on a8 — fork by check.',
   },
 
   // ── Pins (band 2) ───────────────────────────────────────────────────────────
@@ -79,9 +79,9 @@ export const PUZZLES: Puzzle[] = [
 
   // ── Skewers (band 2) ────────────────────────────────────────────────────────
   {
-    id: 's-rook-skewer', band: 2, theme: 'skewer',
+    id: 's-rook-check-queen', band: 2, theme: 'fork',
     fen: '4k3/8/8/8/8/8/3q4/4RK2 w - - 0 1',
-    answer: 'e1e2', teaching: 'Check the king through the queen — the king moves, the queen falls.',
+    answer: 'e1e2', teaching: 'The rook checks the king and attacks the queen at the same time — a fork by check.',
   },
 
   // ── Discovered attack (band 3) ──────────────────────────────────────────────
@@ -101,6 +101,57 @@ export const PUZZLES: Puzzle[] = [
     id: 'e-king-approach', band: 3, theme: 'endgame',
     fen: '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1',
     answer: 'e1d2', teaching: 'Opposition: approach the enemy king so your king faces theirs with the move.',
+  },
+  // ── Added set: more mates, hanging pieces, forks, discovered, skewer ───────
+  {
+    id: 'm1-queen-backrank', band: 1, theme: 'mate1',
+    fen: '6k1/5ppp/8/8/8/8/8/4Q2K w - - 0 1',
+    answer: 'e1e8', teaching: 'The queen lands on the back rank — the trapped king has no escape square.',
+  },
+  {
+    id: 'm1-rook-backrank', band: 1, theme: 'mate1',
+    fen: '6k1/5ppp/8/8/8/8/8/R6K w - - 0 1',
+    answer: 'a1a8', teaching: 'Rook to the back rank: the king is boxed in by its own pawns.',
+  },
+  {
+    id: 'm1-queen-kiss', band: 1, theme: 'mate1',
+    fen: '7k/8/5KQ1/8/8/8/8/8 w - - 0 1',
+    answer: 'g6g7', teaching: 'The king protects the queen — a queen next to the enemy king is mate.',
+  },
+  {
+    id: 'h-bishop-taken', band: 1, theme: 'hanging',
+    fen: '4k3/8/8/8/8/3b4/4P3/4K3 w - - 0 1',
+    answer: 'e2d3', teaching: 'The bishop on d3 is undefended — the pawn takes it for free.',
+  },
+  {
+    id: 'h-rook-takes-knight', band: 1, theme: 'hanging',
+    fen: '4k3/8/8/3n4/8/8/8/3R3K w - - 0 1',
+    answer: 'd1d5', teaching: 'The knight on d5 is attacked by the rook and defended by nothing.',
+  },
+  {
+    id: 'h-pawn-takes-knight', band: 1, theme: 'hanging',
+    fen: '4k3/8/8/8/8/4n3/3P4/4K3 w - - 0 1',
+    answer: 'd2e3', teaching: 'Pawns capture diagonally — the knight on e3 is simply lost.',
+  },
+  {
+    id: 'f-knight-fork-rook', band: 2, theme: 'fork',
+    fen: 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1',
+    answer: 'd5c7', teaching: 'The knight jumps to c7 — it checks the king and attacks the rook at once.',
+  },
+  {
+    id: 'd-rook-discovered-check', band: 3, theme: 'discovered',
+    fen: '4k3/8/8/4N3/8/8/8/4R2K w - - 0 1',
+    answer: 'e5d3', teaching: 'The knight steps out of the rook’s way — discovered check from the e-file.',
+  },
+  {
+    id: 's-bishop-skewer', band: 2, theme: 'skewer',
+    fen: '8/8/5r2/4k3/8/8/8/2B4K w - - 0 1',
+    answer: 'c1b2', teaching: 'Check the king; when it moves off the diagonal, the rook behind it falls.',
+  },
+  {
+    id: 'e-king-in-front', band: 3, theme: 'endgame',
+    fen: '8/5k2/8/8/8/8/4P3/4K3 w - - 0 1',
+    answer: 'e1f2', teaching: 'The king leads the way: stand beside the pawn, not behind it.',
   },
 ];
 

@@ -10,8 +10,9 @@ import { reviewScreen } from './screens/reviewScreen';
 import { sessionScreen } from './screens/sessionScreen';
 import { openingsScreen } from './screens/openingsScreen';
 import { progressScreen } from './screens/progressScreen';
+import { placementScreen } from './screens/placementScreen';
 
-export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress';
+export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress' | 'placement';
 
 export interface NavEvent {
   to: ScreenName;
@@ -59,6 +60,9 @@ export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void
       break;
     case 'progress':
       currentCleanup = progressScreen(root);
+      break;
+    case 'placement':
+      currentCleanup = placementScreen(root);
       break;
   }
 

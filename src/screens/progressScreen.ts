@@ -1,5 +1,5 @@
 import { navigate } from '../main';
-import { dbAll } from '../storage/db';
+import { dbAll, dbGet } from '../storage/db';
 import { pickDue, type Card } from '../learning/srs';
 import { PUZZLES } from '../curriculum/puzzles';
 import type { ArchivedGame } from './reviewScreen';
@@ -36,6 +36,8 @@ export function progressScreen(root: HTMLElement): () => void {
     const due = pickDue(cards, 999).length;
     const mastered = puzzleCards.filter(c => c.stage >= 3).length;
 
+    const placement = await dbGet<{ band: number }>('profile', 'placement').catch(() => undefined);
+
     const accs = reviewed.slice(0, 10).map(g => g.review!.accuracy);
     const avgAcc = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null;
 
@@ -48,6 +50,7 @@ export function progressScreen(root: HTMLElement): () => void {
         ${stat('Puzzles mastered (stage 3+)', `${mastered}`)}
         ${stat('Reviews due now', `${due}`)}
         ${stat('Blunder Gym cards', `${blunderCards.length}`)}
+        ${placement ? stat('Placement level', `L${placement.band}`) : stat('Placement level', 'not tested')}
         ${stat('Games played', `${games.length}`)}
         ${stat('Games reviewed', `${reviewed.length}`)}
         ${avgAcc !== null ? stat('Avg accuracy (last 10 games)', `${avgAcc}%`) : ''}

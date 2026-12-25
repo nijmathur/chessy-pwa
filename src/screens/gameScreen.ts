@@ -8,14 +8,21 @@ import { archiveGame } from './reviewScreen';
 import { playMove, playCapture, playCheck, playGameEnd } from '../board/sound';
 import { computeAiMove } from '../engine/ai';
 import type { Difficulty } from '../engine/ai';
+import { StockfishClient } from '../engine/stockfishClient';
+
+/** Approximate Stockfish (UCI_Elo) opponent strengths per difficulty. */
+const SF_ELO: Record<Difficulty, number> = {
+  Beginner: 800, Easy: 1050, Medium: 1350, Hard: 1750, Expert: 2100,
+};
 
 export interface GameParams {
   playerColor: 'w' | 'b';
   difficulty: Difficulty;
+  engine?: 'instant' | 'stockfish';
 }
 
 export function gameScreen(root: HTMLElement, params: GameParams): () => void {
-  const { playerColor, difficulty } = params;
+  const { playerColor, difficulty, engine = 'instant' } = params;
   const aiColor: 'w' | 'b' = playerColor === 'w' ? 'b' : 'w';
 
   root.innerHTML = `
@@ -110,6 +117,8 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   // Gates drop stale worker replies (old game / old position / superseded) —
   // applying them was the "moves I didn't make" bug.
   const aiGate = new ResponseGate();
+  // Optional stronger opponent: Stockfish at a difficulty-mapped UCI_Elo.
+  const sfClient = engine === 'stockfish' ? new StockfishClient() : null;
   // While the promotion dialog is open the board must ignore clicks —
   // otherwise a second makePlayerMove can run concurrently and double-move.
   let promoOpen = false;
@@ -328,15 +337,36 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     thinking = true;
     aiLbl.textContent = 'Thinking…';
     updateStatus();
-    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
+    requestAiMove();
+  }
+
+  /** Ask whatever opponent engine is active for a move (gated). */
+  function requestAiMove(): void {
+    const reqId = aiGate.issue();
+    if (sfClient) {
+      sfClient.chooseMove(chess.fen(), SF_ELO[difficulty], 700)
+        .then((uci) => {
+          if (!aiGate.accept(reqId)) return;
+          applyAiReply(uci);
+        })
+        .catch(() => {
+          if (!aiGate.accept(reqId)) return;
+          applyAiReply(null);
+        });
+      return;
+    }
+    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId });
   }
 
   aiWorker.onmessage = (e) => {
     const { uciMove, reqId } = e.data;
-
-    // Safeguard: drop stale responses (old game, old position, or already
-    // superseded) — applying them was the "moves I didn't make" bug.
+    // Safeguard: drop stale responses — applying them was the
+    // "moves I didn't make" bug.
     if (!aiGate.accept(reqId)) return;
+    applyAiReply(uciMove);
+  };
+
+  function applyAiReply(uciMove: string | null): void {
     thinking = false;
     aiLbl.textContent = '';
 
@@ -369,7 +399,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     updateMoveHistory();
     updateCaptured();
     render();
-  };
+  }
 
   function runMoveEval(fenBefore: string, playerUci: string, pColor: 'w' | 'b') {
     evalWorker?.terminate();
@@ -566,7 +596,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       thinking = true;
       aiLbl.textContent = 'Thinking…';
       updateStatus();
-      aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
+      requestAiMove();
     }
   });
 
@@ -592,12 +622,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     thinking = true;
     aiLbl.textContent = 'Thinking…';
     updateStatus();
-    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
+    requestAiMove();
   }
 
   return () => {
     board.destroy();
     aiWorker.terminate();
     evalWorker?.terminate();
+    sfClient?.terminate();
   };
 }

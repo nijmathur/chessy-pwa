@@ -13,6 +13,7 @@ export function startScreen(root: HTMLElement): () => void {
   let playerColor: 'w' | 'b' = 'w';
   let difficulty: Difficulty = 'Medium';
   let coach = false;
+  let engine: 'instant' | 'stockfish' = 'instant';
 
   root.innerHTML = `
     <div class="start-screen">
@@ -35,6 +36,11 @@ export function startScreen(root: HTMLElement): () => void {
           <button class="option-btn" data-diff="Hard">Hard</button>
           <button class="option-btn" data-diff="Expert">Expert</button>
         </div>
+        <div class="start-section-label">Opponent engine</div>
+        <div class="option-group" id="engine-group">
+          <button class="option-btn selected" data-engine="instant">⚡ Instant</button>
+          <button class="option-btn" data-engine="stockfish">🐟 Stockfish (strong)</button>
+        </div>
         <label class="ux-check">
           <input type="checkbox" id="coach-check">
           <span><strong>Coach feedback</strong> — explains your moves and suggests better ones after each turn</span>
@@ -47,6 +53,7 @@ export function startScreen(root: HTMLElement): () => void {
         <div class="ux-card-head">🎯 Daily Training</div>
         <div class="ux-card-sub" id="train-sub">5 minutes: puzzles, plus the mistakes you made in your own games.</div>
         <button class="btn-primary ux-cta" id="daily-btn">Start Daily Training</button>
+        <button class="btn-secondary ux-cta" id="placement-btn">🎯 Find my level (1 min test)</button>
       </div>
 
       <!-- ── 3. LEARN ────────────────────────────────────────────────────── -->
@@ -82,6 +89,7 @@ export function startScreen(root: HTMLElement): () => void {
         <p class="privacy-fine" id="build-stamp">Build: ${typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'dev'}</p>
         <div class="panel-btns">
           <button class="btn-secondary" id="privacy-close-btn">Close</button>
+          <button class="btn-secondary" id="erase-data-btn" style="color:var(--danger)">Erase all my data</button>
         </div>
       </dialog>
     </div>
@@ -126,6 +134,15 @@ export function startScreen(root: HTMLElement): () => void {
     });
   });
 
+  // Engine selection
+  root.querySelectorAll('[data-engine]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      root.querySelectorAll('[data-engine]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      engine = (btn as HTMLElement).dataset.engine as 'instant' | 'stockfish';
+    });
+  });
+
   // Coach feedback checkbox (former Tutor Mode)
   root.querySelector('#coach-check')!.addEventListener('change', (e) => {
     coach = (e.target as HTMLInputElement).checked;
@@ -135,12 +152,15 @@ export function startScreen(root: HTMLElement): () => void {
     if (coach) {
       navigate({ to: 'tutor', params: { playerColor } });
     } else {
-      navigate({ to: 'game', params: { playerColor, difficulty } });
+      navigate({ to: 'game', params: { playerColor, difficulty, engine } });
     }
   });
 
   root.querySelector('#daily-btn')!.addEventListener('click', () => {
     navigate({ to: 'session' });
+  });
+  root.querySelector('#placement-btn')!.addEventListener('click', () => {
+    navigate({ to: 'placement' });
   });
 
   root.querySelector('#learn-btn')!.addEventListener('click', () => {
@@ -154,6 +174,18 @@ export function startScreen(root: HTMLElement): () => void {
   root.querySelector('#privacy-btn')!.addEventListener('click', () => privacyDialog.showModal());
   root.querySelector('#privacy-close-btn')!.addEventListener('click', () => privacyDialog.close());
   privacyDialog.addEventListener('cancel', () => privacyDialog.close());
+
+  // Erase every trace: IndexedDB (games, cards, profile) + localStorage.
+  // Nothing exists anywhere else — this is the whole dataset.
+  root.querySelector('#erase-data-btn')!.addEventListener('click', async () => {
+    if (!confirm('Erase ALL local data? Your games, progress and settings on this device will be deleted.')) return;
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.deleteDatabase('chessy');
+      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    });
+    localStorage.clear();
+    location.reload();
+  });
 
   return () => {};
 }

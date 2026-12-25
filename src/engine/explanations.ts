@@ -16,7 +16,8 @@ export interface Reason {
     | 'hangs-piece' | 'allows-mate' | 'misses-mate'
     | 'fork' | 'pin' | 'skewer' | 'discovered'
     | 'free-capture' | 'loses-piece' | 'castling'
-    | 'development' | 'centre' | 'king-safety';
+    | 'development' | 'centre' | 'king-safety'
+    | 'saves-piece' | 'attacks-big';
   text: string;
 }
 
@@ -49,6 +50,20 @@ export function isHanging(chess: Chess, square: string): boolean {
   if (attackers === 0) return false;
   const defenders = chess.attackers(square as never, piece.color).length;
   return defenders < attackers;
+}
+
+/** Enemy piece types attacked by the piece standing on `square`. */
+export function attackedEnemies(chess: Chess, square: string): string[] {
+  const piece = chess.get(square as never);
+  if (!piece) return [];
+  const types: string[] = [];
+  for (const row of chess.board()) {
+    for (const t of row) {
+      if (!t || t.color === piece.color) continue;
+      if (chess.attackers(t.square as never, piece.color).includes(square as never)) types.push(t.type);
+    }
+  }
+  return types;
 }
 
 /** All squares where the side to move has a hanging piece. */
@@ -208,8 +223,26 @@ export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[
     return reasons;
   }
 
+  // Was our piece under attack before the move?
+  const before = new Chess(fenBefore);
+  const fromSq = bestUci.slice(0, 2);
+  const movedPiece = before.get(fromSq as never);
+  const wasAttacked = !!movedPiece &&
+    before.attackers(fromSq as never, movedPiece.color === 'w' ? 'b' : 'w').length > 0;
+
   const r = applyMove(c, { from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci[4] });
   if (!r) return reasons;
+
+  if (wasAttacked && r.to !== fromSq) {
+    const stillAttacked = c.attackers(r.to, r.color === 'w' ? 'b' : 'w').length > 0;
+    if (!stillAttacked) {
+      reasons.push({ tag: 'saves-piece', text: `${bestSan} saves the attacked ${pieceName(r.piece)} before it can be captured.` });
+    }
+  }
+  const hits = attackedEnemies(c, r.to);
+  if (hits.includes('q') && !reasons.some(x => x.tag === 'free-capture')) {
+    reasons.push({ tag: 'attacks-big', text: `${bestSan} attacks the queen — the opponent must react to the threat.` });
+  }
 
   if (r.captured && VAL[r.captured] > VAL[r.piece]) {
     reasons.push({ tag: 'free-capture', text: `${bestSan} wins material — it takes the ${pieceName(r.captured)} without giving anything of equal value back.` });

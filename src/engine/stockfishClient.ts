@@ -76,10 +76,13 @@ export class StockfishClient {
 
   /** Run one queued search: returns all UCI lines of that search. */
   private search(fen: string, depth: number): Promise<string[]> {
+    return this.searchRaw(['position fen ' + fen, 'go depth ' + depth]);
+  }
+
+  private searchRaw(cmds: string[]): Promise<string[]> {
     return new Promise<string[]>((resolve) => {
       this.searchResolve = resolve;
-      this.worker!.postMessage('position fen ' + fen);
-      this.worker!.postMessage('go depth ' + depth);
+      for (const c of cmds) this.worker!.postMessage(c);
     });
   }
 
@@ -97,6 +100,21 @@ export class StockfishClient {
       await this.ensureReady();
       const lines = await this.search(fen, depth);
       return { ...parseBestScore(lines), bestMove: parseBestMove(lines) };
+    });
+  }
+
+  /** Pick a move at approximately `elo` strength (UCI_Elo) within movetime. */
+  chooseMove(fen: string, elo: number, movetimeMs = 700): Promise<string | null> {
+    if (this.failed) return Promise.reject(new Error('stockfish unavailable'));
+    return this.enqueue(async () => {
+      await this.ensureReady();
+      const lines = await this.searchRaw([
+        'setoption name UCI_LimitStrength value true',
+        'setoption name UCI_Elo value ' + elo,
+        'position fen ' + fen,
+        'go movetime ' + movetimeMs,
+      ]);
+      return parseBestMove(lines);
     });
   }
 
