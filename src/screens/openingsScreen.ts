@@ -13,10 +13,11 @@ type Mode = 'browse' | 'watch' | 'counter';
 
 export function openingsScreen(root: HTMLElement): () => void {
   root.innerHTML = `
-    <div class="session-screen">
-      <div class="review-title">Openings &amp; Counters</div>
-      <div class="review-status" id="op-status"></div>
-      <div id="op-browse" class="review-list"></div>
+    <div class="lessons-screen">
+      <button class="lessons-back" id="op-lessons-btn">← All Lessons</button>
+      <div class="lessons-title">♚︎ Openings &amp; Counters</div>
+      <div class="review-status" id="op-status" style="padding:0 12px"></div>
+      <div id="op-browse" class="lessons-grid" style="padding:0 12px"></div>
       <div id="op-player" style="display:none">
         <div class="session-board-area"><canvas id="op-canvas"></canvas></div>
         <div class="session-info" id="op-info"></div>
@@ -43,9 +44,11 @@ export function openingsScreen(root: HTMLElement): () => void {
   const sorted = [...OPENINGS].sort((a, b) => b.popularity - a.popularity);
   browseEl.innerHTML = sorted
     .map(o => `
-      <button class="review-row op-card" data-id="${o.id}">
-        <strong>${o.name}</strong> (${o.side}, ${o.movesStr})
-        <br><span style="color:var(--text-muted)">${o.summary}</span>
+      <button class="lesson-card op-card" data-id="${o.id}">
+        <span class="lesson-card-icon">${o.side === 'White' ? '♚︎' : '♚︎'}</span>
+        <span class="lesson-card-title">${o.name}</span>
+        <span class="lesson-card-kind">${o.movesStr} · ${o.side}</span>
+        <span class="ts-short-desc">${o.summary}</span>
       </button>`)
     .join('');
   statusEl.textContent = 'Pick an opening to learn it — then counter it yourself.';
@@ -58,6 +61,7 @@ export function openingsScreen(root: HTMLElement): () => void {
   });
 
   root.querySelector('#op-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
+  root.querySelector('#op-lessons-btn')!.addEventListener('click', () => navigate({ to: 'lessons' }));
 
   // ── Watch / counter player ──────────────────────────────────────────────────
   function showOpen(o: Opening): void {
@@ -129,7 +133,8 @@ export function openingsScreen(root: HTMLElement): () => void {
       } else {
         showButtons([
           { label: '◀ Back', fn: () => { step--; drawStep(); } },
-          { label: '✓ Got it — learn another', fn: () => backToBrowse() },
+          { label: '▶ Next opening', fn: () => gotoOpen(1) },
+          { label: '← All Lessons', fn: () => navigate({ to: 'lessons' }) },
         ]);
         if (mode === 'watch') feedbackEl.textContent = 'Traps to know: ' + opening.traps;
       }
@@ -163,6 +168,7 @@ export function openingsScreen(root: HTMLElement): () => void {
       };
       showButtons([
         { label: 'Show me', fn: () => { step++; quizActive = false; drawStep(); } },
+        { label: '▶ Next opening', fn: () => gotoOpen(1) },
       ]);
     }
 
@@ -178,11 +184,10 @@ export function openingsScreen(root: HTMLElement): () => void {
       drawStep();
     }
 
-    function backToBrowse(): void {
-      browseEl.style.display = 'flex';
-      playerEl.style.display = 'none';
-      statusEl.textContent = 'Pick an opening to learn it — then counter it yourself.';
-      board.onSquareClick = null;
+    function gotoOpen(delta: number): void {
+      const i = OPENINGS.findIndex(x => x.id === opening.id);
+      const nextO = OPENINGS[(i + delta + OPENINGS.length) % OPENINGS.length];
+      showOpen(nextO);
     }
 
     opening = o;

@@ -36,9 +36,6 @@ export function startScreen(root: HTMLElement): () => void {
         <button class="btn-secondary" id="learn-btn" style="background:#27AE60;color:#000;">
           📚&nbsp; Learn Chess
         </button>
-        <button class="btn-secondary" id="openings-btn" style="background:#8D6E63;color:#fff;">
-          📖&nbsp; Openings &amp; Counters
-        </button>
       </div>
 
       <div id="ios-hint" style="display:none;margin-top:20px;font-size:11px;color:#888;text-align:center;max-width:260px;">
@@ -109,10 +106,6 @@ export function startScreen(root: HTMLElement): () => void {
 
   root.querySelector('#daily-btn')!.addEventListener('click', () => {
     navigate({ to: 'session' });
-  });
-
-  root.querySelector('#openings-btn')!.addEventListener('click', () => {
-    navigate({ to: 'openings' });
   });
 
   // Privacy / terms dialog

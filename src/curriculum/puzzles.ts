@@ -48,9 +48,9 @@ export const PUZZLES: Puzzle[] = [
     answer: 'd6e5', teaching: 'A pawn attacks diagonally — the knight on e5 is worth a knight, take it.',
   },
   {
-    id: 'h-rook-fork', band: 1, theme: 'hanging',
-    fen: '4k3/8/8/8/8/2r5/4PK2/8 b - - 0 1',
-    answer: 'c3c4', teaching: 'The rook attacks the e4 pawn — one pawn cannot fight a rook.',
+    id: 'h-rook-file', band: 1, theme: 'hanging',
+    fen: '4k3/8/4r3/8/4P3/8/8/4K3 b - - 0 1',
+    answer: 'e6e4', teaching: 'The undefended e4 pawn falls to the rook down the open e-file.',
   },
 
   // ── Forks (band 2) ──────────────────────────────────────────────────────────

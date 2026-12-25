@@ -33,14 +33,30 @@ export function lessonsScreen(root: HTMLElement): () => void {
     html += `</div>`;
   }
 
+  // Openings & Counters — full track inside Learn Chess
+  html += `<div class="lesson-category">Openings &amp; Counters</div>`;
+  html += `<div class="lessons-grid">
+        <button class="lesson-card" id="openings-card">
+          <span class="lesson-card-icon">♚︎</span>
+          <span class="lesson-card-title">18 Openings &amp; their Counters</span>
+          <span class="lesson-card-kind">Watch → Play the counter</span>
+        </button>
+      </div>`;
+
   html += `</div>`;
   root.innerHTML = html;
+
+  root.querySelector('#openings-card')!.addEventListener('click', () => {
+    navigate({ to: 'openings' });
+  });
 
   root.querySelector('#back-btn')!.addEventListener('click', () => {
     navigate({ to: 'start' });
   });
 
-  root.querySelectorAll('.lesson-card').forEach(card => {
+
+  // (the openings card has its own handler — exclude it here)
+  root.querySelectorAll('.lesson-card:not(#openings-card)').forEach(card => {
     card.addEventListener('click', () => {
       const idx = parseInt((card as HTMLElement).dataset.index ?? '0', 10);
       navigate({ to: 'lesson', params: { lessonIndex: idx } });

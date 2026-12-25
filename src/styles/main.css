@@ -195,7 +195,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 .moment-nag { color: var(--danger); }
 .moment-eval { color: var(--text-muted); font-size: 11px; margin-bottom: 4px; }
 .moment-why { margin: 2px 0; }
-.session-board-area { display: flex; justify-content: center; }
+.session-board-area {
+  display: flex; justify-content: center;
+  width: 100%; max-width: 480px; aspect-ratio: 1 / 1;
+  margin: 0 auto;
+}
+.session-board-area canvas { width: 100% !important; height: 100% !important; }
 .session-status { color: var(--text-muted); font-size: 13px; }
 .session-info { font-size: 14px; }
 .session-feedback { min-height: 40px; font-size: 14px; padding: 4px 0; }
