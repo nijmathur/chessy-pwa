@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Local pre-commit hook. Install once:
+#   git config core.hooksPath hooks
+# Keeps personal data out of the public repo at commit time.
+echo "pre-commit: repo hygiene check..."
+exec ./scripts/check-repo-hygiene.sh

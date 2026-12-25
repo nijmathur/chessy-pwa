@@ -147,3 +147,26 @@ button:disabled { opacity: 0.4; cursor: default; }
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
 }
 .captured-pieces { letter-spacing: 2px; }
+
+/* ── Privacy dialog ───────────────────────────────────────────────────────── */
+.privacy-link {
+  margin: 12px auto 0;
+  display: block;
+  min-height: unset;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  background: none;
+}
+.privacy-dialog {
+  max-width: 340px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  line-height: 1.5;
+}
+.privacy-dialog p { margin: 8px 0; font-size: 13px; }
+.privacy-dialog .privacy-fine { color: var(--text-muted); font-size: 11px; }

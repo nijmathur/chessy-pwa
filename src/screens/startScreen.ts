@@ -38,6 +38,29 @@ export function startScreen(root: HTMLElement): () => void {
       <div id="ios-hint" style="display:none;margin-top:20px;font-size:11px;color:#888;text-align:center;max-width:260px;">
         📱 Tip: Tap Share → "Add to Home Screen" to install Chessy and play offline!
       </div>
+
+      <button class="privacy-link" id="privacy-btn">Privacy · Terms</button>
+
+      <dialog class="privacy-dialog" id="privacy-dialog">
+        <h3>Our privacy promise</h3>
+        <p>
+          <strong>Chessy collects nothing.</strong> No accounts, no
+          sign-ups, no analytics, no ads, no cookies, no tracking.
+        </p>
+        <p>
+          Your games, progress and settings are stored <strong>only on
+          your device</strong> and never leave it — there is no
+          server to send them to. Clearing your browser data or
+          uninstalling deletes everything.
+        </p>
+        <p class="privacy-fine">
+          Full details: Privacy Promise and Terms of Use in the public
+          repository (docs/PRIVACY.md, docs/TERMS.md).
+        </p>
+        <div class="panel-btns">
+          <button class="btn-secondary" id="privacy-close-btn">Close</button>
+        </div>
+      </dialog>
     </div>
   `;
 
@@ -77,6 +100,12 @@ export function startScreen(root: HTMLElement): () => void {
   root.querySelector('#learn-btn')!.addEventListener('click', () => {
     navigate({ to: 'lessons' });
   });
+
+  // Privacy / terms dialog
+  const privacyDialog = root.querySelector('#privacy-dialog') as HTMLDialogElement;
+  root.querySelector('#privacy-btn')!.addEventListener('click', () => privacyDialog.showModal());
+  root.querySelector('#privacy-close-btn')!.addEventListener('click', () => privacyDialog.close());
+  privacyDialog.addEventListener('cancel', () => privacyDialog.close());
 
   return () => {}; // no cleanup needed
 }

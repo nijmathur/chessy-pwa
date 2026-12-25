@@ -3,9 +3,12 @@
 Product + technical + compliance roadmap.
 
 **Hard constraints (product principles):**
-1. **Zero server-side code** — everything runs on-device; the Cloudflare
-   Workers deploy is a *static file host* (assets only). No accounts, no
-   sync servers. Progress lives locally; export/import is a file.
+1. **Zero server-side code, forever** — everything runs on-device; the
+   Cloudflare Workers deploy is a *static file host* (assets only).
+   There will never be accounts, cloud storage or account storage.
+   **Privacy is the core non-negotiable: we know nothing about our
+   users, and we plan to keep it that way.** See docs/PRIVACY.md and
+   docs/TERMS.md (linked from the app's start screen).
 2. **Installable PWA, fully offline** — iOS (Add to Home Screen) and
    Android (TWA/PWA). After first load + pack download, the app works
    in airplane mode.
@@ -196,28 +199,39 @@ calibrated against engine-level game results).
   Stockfish wasm perf on older iOS (spike first — Phase 0),
   SRS over-engineering (ship an interval-ladder first, full FSRS later).
 
-## 7. Child-compliance (USA + EU + India)
+## 7. Privacy & compliance (USA + EU + India)
 
-The no-server constraint makes compliance *stronger*: guest mode with
-zero data collection satisfies COPPA (US <13), GDPR Art. 8 (EU, 13–16
-by member state) and the DPDP Act 2023 (India <18) without any consent
-flow — nothing is collected. The strictest regime (India: no tracking of
-anyone under 18) is honoured by the platform's own principles.
+**Zero-collection is permanent, not a phase.** There are no accounts and
+there will be no accounts, no cloud sync, no sign-in — this is a product
+principle, not a milestone. Privacy by not-knowing: the app cannot leak
+what it never received.
 
-Rules adopted platform-wide:
+The no-server constraint makes compliance *structurally trivial*: guest
+mode with zero data collection satisfies COPPA (US <13), GDPR Art. 8 (EU,
+13–16 by member state) and the DPDP Act 2023 (India <18) without any
+consent flow — nothing is collected, ever. The strictest regime (India:
+no tracking of anyone under 18) is honoured by the platform's own
+principles.
+
+Rules adopted platform-wide (verified in CI — see §9):
 - **No analytics, no ads, no third-party trackers, no external fonts** —
   also covers DPDP's no-tracking-of-children hard line.
 - Pack downloads are plain static GETs of content — no personal data.
-- A short, plain-words privacy page ("What Chessy collects: nothing;
-  your games and progress never leave your device") lives in-app.
-- If accounts/cloud sync are ever added (they would break constraint 1),
-  that requires the full architecture from the previous roadmap revision:
-  verifiable parental consent (COPPA-enumerated methods — card deposit,
-  anonymised ID vendor, video check; email alone is insufficient),
-  DPIA before launch (GDPR Art. 35), parental deletion tooling, data
-  processor DPAs, child-readable notices, and COPPA safe-harbor
-  certification (kidSAFE / iRB) as recommended practice. Treat that as
-  a fork in the road requiring explicit product + legal decision.
+- The in-app Privacy Promise (start screen → "Privacy · Terms") states
+  the zero-collection guarantee in plain words; the full documents are
+  docs/PRIVACY.md and docs/TERMS.md.
+- A repo hygiene CI gate keeps personal data, secrets and credentials
+  out of the public repository (§9), and commit identities use GitHub
+  noreply addresses, not personal e-mails.
+
+If this constraint is ever consciously revisited (accounts, cloud
+sync), that is a *new product decision* requiring the full compliance
+architecture from the previous roadmap revision: verifiable parental
+consent (COPPA-enumerated methods — card deposit, anonymised ID vendor,
+video check; email alone is insufficient), a DPIA before launch (GDPR
+Art. 35), parental deletion tooling, data processor DPAs, child-readable
+notices, and COPPA safe-harbor certification (kidSAFE / iRB) as
+recommended practice.
 
 ## 8. Phased roadmap
 
@@ -267,3 +281,26 @@ Rules adopted platform-wide:
 - [ ] Accessibility: keyboard play, screen-reader move announcements.
 - [ ] Offline Playwright CI; install UX (iOS/Android instructions in-app).
 - [ ] §7 compliance checklist re-audit before any public push.
+
+## 9. Public-repo hygiene (enforced in CI)
+
+The repository is public, so personal data and secrets never get checked
+in — enforced automatically:
+
+- **`scripts/check-repo-hygiene.sh`** (runs in CI + as a local
+  pre-commit hook via `git config core.hooksPath hooks`):
+  scans every tracked file for e-mail addresses, private keys, cloud
+  provider keys, tokens and JWTs (generated lockfiles are excluded from
+  the e-mail scan only — npm registry maintainer emails there are
+  third-party public metadata), fails on credential-looking tracked
+  files, and warns when the last commit was authored without a GitHub
+  noreply address.
+- **`.github/workflows/ci.yml`**: hygiene check → typecheck → tests →
+  build on every push/PR. Deploys stay with the existing Cloudflare
+  Workers Builds integration (CI is read-only).
+- **Commit identity rule**: all commits to this public repo use
+  `ID+username@users.noreply.github.com`, never a personal e-mail.
+- Re-cleanliness notes: the check is *tree-wide*; rewriting *history* to
+  remove an already-published personal e-mail is a separate,
+  deliberate operation (`git filter-repo` + force-push) that needs its
+  own explicit approval because it invalidates existing clones.
