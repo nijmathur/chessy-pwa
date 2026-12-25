@@ -1,5 +1,6 @@
 import { navigate } from '../main';
 import { buildPgn, downloadPgn, type PgnResult } from '../board/moveGuard';
+import { Chess } from 'chess.js';
 import { MOVE_CLASS_LABEL, MOVE_CLASS_NAG } from '../engine/winprob';
 import { StockfishClient, reviewGame, winPercentForMover } from '../engine/stockfishClient';
 import { whatWentWrong, whatTheBestMoveBuys } from '../engine/explanations';
@@ -9,7 +10,15 @@ export interface ReviewParams {
   gameId: string;
 }
 
-interface ArchivedGame {
+export interface ReviewSummary {
+  accuracy: number;
+  blunders: number;
+  mistakes: number;
+  inaccuracies: number;
+  reviewedAt: number;
+}
+
+export interface ArchivedGame {
   id: string;
   date: number;
   fensBefore: string[];
@@ -18,6 +27,7 @@ interface ArchivedGame {
   playerColor: 'w' | 'b';
   difficulty: string;
   result: PgnResult;
+  review?: ReviewSummary;
 }
 
 export function reviewScreen(root: HTMLElement, params: ReviewParams): () => void {
@@ -74,6 +84,18 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
 
     renderList();
     renderMoments();
+
+    // Persist the review summary on the game record (progress dashboard reads this)
+    await dbPut('games', {
+      ...(game as ArchivedGame),
+      review: {
+        accuracy: acc,
+        blunders: countClass(plies, 'blunder'),
+        mistakes: countClass(plies, 'mistake'),
+        inaccuracies: countClass(plies, 'inaccuracy'),
+        reviewedAt: Date.now(),
+      },
+    });
   })().catch(e => { statusEl.textContent = 'Review failed: ' + e.message; });
 
   function countClass(ps: typeof plies, cls: string): number {
@@ -103,19 +125,26 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       const playedUci = (game as ArchivedGame).uciMoves[i];
       const best = p.bestUci;
 
-      let why: string[];
-      if (best) {
-        why = whatTheBestMoveBuys(fenBefore, best).map(r => r.text);
-      } else {
-        why = whatWentWrong(fenBefore, playedUci).map(r => r.text);
+      // Both halves of the teachable moment:
+      //  1) what went wrong with the move you played
+      //  2) what the engine's move buys instead
+      const wrong = whatWentWrong(fenBefore, playedUci).map(r => r.text);
+      const right = best ? whatTheBestMoveBuys(fenBefore, best).map(r => r.text) : [];
+      if (wrong.length === 0 && right.length === 0) {
+        wrong.push(`${MOVE_CLASS_LABEL[p.cls]} — the engine's evaluation dropped noticeably.`);
       }
-      if (why.length === 0) why = [`${MOVE_CLASS_LABEL[p.cls]} — the engine's evaluation dropped noticeably.`];
+      const bestSan = best
+        ? (new Chess(fenBefore).moves({ verbose: true })
+            .find(m => m.from + m.to === best.slice(0, 4))?.san ?? best)
+        : null;
 
       cards.push(`
         <div class="moment-card" data-ply="${i}">
           <div class="moment-head">${MOVE_CLASS_LABEL[p.cls]}: ${p.san} <span class="moment-nag">${MOVE_CLASS_NAG[p.cls]}</span></div>
           <div class="moment-eval">win chance: ${Math.round(p.winBefore)}% → ${Math.round(p.winAfter)}%</div>
-          ${why.map(t => `<div class="moment-why">• ${t}</div>`).join('')}
+          ${wrong.length ? `<div class="moment-why"><strong>What went wrong:</strong></div>${wrong.map(t => `<div class="moment-why">• ${t}</div>`).join('')}` : ''}
+          ${bestSan ? `<div class="moment-why"><strong>Better: ${bestSan}</strong></div>` : ''}
+          ${right.map(t => `<div class="moment-why">• ${t}</div>`).join('')}
           ${best ? `<button class="btn-secondary moment-drill" data-fen="${fenBefore}" data-best="${best}">Add to Blunder Gym</button>` : ''}
         </div>`);
     });

@@ -60,6 +60,7 @@ export function startScreen(root: HTMLElement): () => void {
         📱 Tip: Tap Share → "Add to Home Screen" to install Chessy and play offline!
       </div>
 
+      <button class="privacy-link" id="progress-btn">📊 Your Progress</button>
       <button class="privacy-link" id="privacy-btn">Privacy · Terms</button>
 
       <dialog class="privacy-dialog" id="privacy-dialog">
@@ -145,6 +146,8 @@ export function startScreen(root: HTMLElement): () => void {
   root.querySelector('#learn-btn')!.addEventListener('click', () => {
     navigate({ to: 'lessons' });
   });
+
+  root.querySelector('#progress-btn')!.addEventListener('click', () => navigate({ to: 'progress' }));
 
   // Privacy / terms dialog
   const privacyDialog = root.querySelector('#privacy-dialog') as HTMLDialogElement;
