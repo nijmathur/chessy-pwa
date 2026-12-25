@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
-import { dbAll, dbPut } from '../storage/db';
+import { dbAll, dbPut, dbDelete } from '../storage/db';
 import { newCard, grade, pickDue, isDue, type Card } from '../learning/srs';
 import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
 
@@ -35,7 +35,7 @@ export function sessionScreen(root: HTMLElement): () => void {
   const infoEl = root.querySelector('#ses-info') as HTMLElement;
   const feedbackEl = root.querySelector('#ses-feedback') as HTMLElement;
 
-  interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string }
+  interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string; theme?: Puzzle['theme']; }
   let cards: CardWithPuzzle[] = [];
   let current: { card: CardWithPuzzle | null; puzzle: Puzzle } | null = null;
   let selected: string | null = null;
@@ -45,9 +45,33 @@ export function sessionScreen(root: HTMLElement): () => void {
   let done = 0;
 
   (async () => {
-    cards = await dbAll<CardWithPuzzle>('cards');
+    cards = await sanitizeCards(await dbAll<CardWithPuzzle>('cards'));
     await next();
   })();
+
+  /** Drop cards for puzzles that no longer exist; backfill metadata from
+   *  the current puzzle set (heals cards saved by older app versions). */
+  async function sanitizeCards(all: CardWithPuzzle[]): Promise<CardWithPuzzle[]> {
+    const byId = new Map(PUZZLES.map(p => [p.id, p]));
+    const out: CardWithPuzzle[] = [];
+    for (const c of all) {
+      if (c.id.startsWith('puzzle:')) {
+        const pz = byId.get(c.id.slice(7));
+        if (!pz) { await dbDelete('cards', c.id); continue; }  // removed puzzle
+        const fixed: CardWithPuzzle = {
+          ...c, fen: pz.fen, answer: pz.answer,
+          teaching: pz.teaching, theme: pz.theme,
+        };
+        if (c.fen !== fixed.fen || c.answer !== fixed.answer || c.teaching !== fixed.teaching) {
+          await dbPut('cards', fixed);
+        }
+        out.push(fixed);
+      } else {
+        out.push(c);
+      }
+    }
+    return out;
+  }
 
   root.querySelector('#ses-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
 
@@ -61,7 +85,9 @@ export function sessionScreen(root: HTMLElement): () => void {
     const due = pickDue(cards, 1, Date.now()) as CardWithPuzzle[];
     if (due.length > 0) {
       current = { card: due[0], puzzle: cardToPuzzle(due[0]) };
-      statusEl.textContent = `Review card (${done} done today)`;
+      statusEl.textContent = due[0].kind === 'blunder'
+        ? `Review — your own blunder (${done} done today)`
+        : `Second look — try again (${done} done today)`;
     } else {
       // fresh puzzle — prefer one without a mastered card yet
       const mastered = new Set(cards.map(c => c.id));
@@ -81,9 +107,13 @@ export function sessionScreen(root: HTMLElement): () => void {
 
   function cardToPuzzle(card: CardWithPuzzle): Puzzle {
     return {
-      id: card.id, band: 2, theme: 'hanging',
+      id: card.id, band: 2,
+      theme: card.theme ?? 'hanging',
       fen: card.fen, answer: card.answer,
-      teaching: card.teaching ?? 'Spot the best move — this is your own past mistake.',
+      teaching: card.teaching
+        ?? (card.kind === 'blunder'
+          ? 'Spot the best move — this is your own past mistake.'
+          : 'Find the best move.'),
     };
   }
 
@@ -92,7 +122,10 @@ export function sessionScreen(root: HTMLElement): () => void {
     boardArea.style.display = 'block';
     const fen = current.puzzle.fen;
     const c = new Chess(fen);
-    infoEl.innerHTML = `<strong>${current.card ? 'Blunder Gym' : themeLabel(current.puzzle.theme)}</strong> — ${current.puzzle.teaching}`;
+    const heading = current.card
+      ? (current.card.kind === 'blunder' ? 'Blunder Gym' : themeLabel(current.puzzle.theme))
+      : themeLabel(current.puzzle.theme);
+    infoEl.innerHTML = `<strong>${heading}</strong> — ${current.puzzle.teaching}`;
     board.render({
       fen, playerColor: c.turn() === 'w' ? 'w' : 'b',
       selectedSquare: null, targetSquares: new Set(),
@@ -148,8 +181,15 @@ export function sessionScreen(root: HTMLElement): () => void {
       const updated = grade(current.card, correct);
       await dbPut('cards', updated);
     } else {
-      // start tracking this puzzle as a card
-      await dbPut('cards', grade(newCard('puzzle:' + current.puzzle.id, 'puzzle'), correct));
+      // start tracking this puzzle as a card — keep its metadata so the
+      // review re-serve shows the real theme and teaching text
+      await dbPut('cards', {
+        ...grade(newCard('puzzle:' + current.puzzle.id, 'puzzle'), correct),
+        fen: current.puzzle.fen,
+        answer: current.puzzle.answer,
+        teaching: current.puzzle.teaching,
+        theme: current.puzzle.theme,
+      });
     }
 
     setTimeout(async () => {

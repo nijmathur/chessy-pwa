@@ -292,6 +292,7 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
 
   function showAiFeedback(narrative: { headline: string; detail: string }, isGameOver: boolean) {
     phase = 'ai_feedback';
+    setSpinner(false);
     setBadge('ai');
     headlineEl.textContent = narrative.headline;
     detailEl.textContent   = narrative.detail;
