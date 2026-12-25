@@ -133,3 +133,17 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* ── Utility ───────────────────────────────────────────────────────────────── */
 .hidden { display: none !important; }
+
+/* ── Unified chess-piece glyphs (DOM) ─────────────────────────────────────── */
+/* All piece glyphs use the filled family + U+FE0E; colour comes from here.  */
+.captured-pieces .cap-w,
+.pc-w {
+  color: #F5F5F5;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+}
+.captured-pieces .cap-b,
+.pc-b {
+  color: #141414;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.captured-pieces { letter-spacing: 2px; }

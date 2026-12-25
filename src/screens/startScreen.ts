@@ -7,13 +7,13 @@ export function startScreen(root: HTMLElement): () => void {
 
   root.innerHTML = `
     <div class="start-screen">
-      <div class="start-title">♛&nbsp;&nbsp;Chessy&nbsp;&nbsp;♛</div>
+      <div class="start-title">♛︎&nbsp;&nbsp;Chessy&nbsp;&nbsp;♛︎</div>
       <div class="start-subtitle">Play chess against the computer</div>
 
       <div class="start-section-label">Play as:</div>
       <div class="option-group" id="color-group">
-        <button class="option-btn selected" data-color="w">♔ White</button>
-        <button class="option-btn" data-color="b">♚ Black</button>
+        <button class="option-btn selected" data-color="w"><span class="pc-w">♚︎</span> White</button>
+        <button class="option-btn" data-color="b"><span class="pc-b">♚︎</span> Black</button>
       </div>
 
       <div class="start-section-label">Difficulty:</div>

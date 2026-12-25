@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard, type BoardState } from '../board/ChessBoard';
+import { applyMove } from '../board/moveGuard';
 import { LESSONS } from '../lessons';
 
 export interface LessonParams {
@@ -81,10 +82,10 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
     <dialog class="promo-dialog" id="promo-dialog">
       <h3>Promote pawn to:</h3>
       <div class="promo-options">
-        <button data-piece="q">♕ Queen</button>
-        <button data-piece="r">♖ Rook</button>
-        <button data-piece="b">♗ Bishop</button>
-        <button data-piece="n">♘ Knight</button>
+        <button data-piece="q">♛︎ Queen</button>
+        <button data-piece="r">♜︎ Rook</button>
+        <button data-piece="b">♝︎ Bishop</button>
+        <button data-piece="n">♞︎ Knight</button>
       </div>
     </dialog>
   `;
@@ -99,6 +100,9 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
   let targets  = new Set<string>();
   let solved   = false;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
+  // While the promotion dialog is open the board must ignore clicks,
+  // otherwise a second click can race the pending one and double-move.
+  let promoOpen = false;
 
   // Auto-select the focus piece to show its moves
   if (focus) {
@@ -125,6 +129,7 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
   board.render(getBoardState());
 
   board.onSquareClick = (sq: string) => {
+    if (promoOpen) return;
     if (lesson.kind === 'explore') {
       handleExploreClick(sq);
     } else {
@@ -144,6 +149,9 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
         resolve(btn.dataset.piece as 'q' | 'r' | 'b' | 'n');
       };
       dialog.addEventListener('click', handler);
+      // Escape closes the dialog without a pick — auto-queen instead of a
+      // promise that never resolves (used to soft-lock the lesson).
+      dialog.addEventListener('cancel', () => resolve('q'), { once: true });
     });
   }
 
@@ -153,9 +161,11 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
       const piece = chess.get(from as any);
       let promotion: 'q' | 'r' | 'b' | 'n' | undefined;
       if (piece && piece.type === 'p' && (sq[1] === '8' || sq[1] === '1')) {
+        promoOpen = true;
         promotion = await showPromoDialog();
+        promoOpen = false;
       }
-      const result = chess.move({ from, to: sq, promotion });
+      const result = applyMove(chess, { from, to: sq, promotion });
       if (result) {
         selected = null;
         targets  = new Set();
@@ -187,7 +197,7 @@ export function lessonScreen(root: HTMLElement, params: LessonParams): () => voi
         const promo = answer && answer.length === 5 ? answer[4] : 'q';
         promotion = promo as 'q' | 'r' | 'b' | 'n';
       }
-      chess.move({ from: selected, to: sq, promotion });
+      applyMove(chess, { from: selected, to: sq, promotion });
 
       selected = null;
       targets  = new Set();

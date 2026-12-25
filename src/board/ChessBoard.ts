@@ -12,11 +12,21 @@ export interface BoardState {
   suggestedTo: string | null;
 }
 
-// Unicode piece glyphs — consistent across modern OS/browsers
-const GLYPHS: Record<string, Record<string, string>> = {
-  w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕', k: '♔' },
-  b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' },
+// Piece glyphs — ONE family (the filled set) for BOTH colours.
+// Filled glyphs are drawn as white-with-dark-outline (White) or solid-dark
+// (Black) on the canvas, so every piece has the same shape and weight.
+// \uFE0E forces text presentation: without it, platforms that ship the filled
+// glyphs in their emoji font (esp. ♟ U+265F on Android/Windows) render some
+// pieces as colour emoji while others render as text — the "pieces look
+// different" bug.
+const GLYPHS: Record<string, string> = {
+  p: '\u265F\uFE0E', n: '\u265E\uFE0E', b: '\u265D\uFE0E',
+  r: '\u265C\uFE0E', q: '\u265B\uFE0E', k: '\u265A\uFE0E',
 };
+
+// Canvas font stack for glyphs — symbol fonts only. Explicitly EXCLUDES any
+// colour-emoji font, which would break the forced text presentation above.
+const GLYPH_FONT = '"Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif';
 
 // Square colours
 const LIGHT_SQ = '#F0D9B5';
@@ -144,25 +154,27 @@ export class ChessBoard {
         // ── Piece ─────────────────────────────────────────────────────────────
         const piece = boardArr[rankIdx][fileIdx];
         if (piece) {
-          const glyph = GLYPHS[piece.color]?.[piece.type] ?? '?';
+          const glyph = GLYPHS[piece.type] ?? '?';
           const fontSize = Math.round(sqSize * 0.72);
           const cx = x + sqSize / 2;
           const cy = y + sqSize / 2 + sqSize * 0.04; // slight optical centering
 
           ctx.textAlign    = 'center';
           ctx.textBaseline = 'middle';
+          ctx.font = `${fontSize}px ${GLYPH_FONT}`;
+          ctx.lineWidth   = Math.max(2, sqSize * 0.05);
 
           if (piece.color === 'w') {
-            // White: outlined glyph (stroke then fill) for visibility on any square
-            ctx.font = `${fontSize}px "Segoe UI Symbol", "Apple Color Emoji", serif`;
-            ctx.lineWidth   = Math.max(2, sqSize * 0.05);
+            // White piece: white fill + dark outline for contrast on any square
             ctx.strokeStyle = 'rgba(0,0,0,0.55)';
             ctx.strokeText(glyph, cx, cy);
             ctx.fillStyle = '#FFFFFF';
             ctx.fillText(glyph, cx, cy);
           } else {
-            // Black: solid dark fill
-            ctx.font = `${fontSize}px "Segoe UI Symbol", "Apple Color Emoji", serif`;
+            // Black piece: solid dark fill + faint light outline so it reads
+            // on the dark squares too
+            ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+            ctx.strokeText(glyph, cx, cy);
             ctx.fillStyle = '#1C1C1C';
             ctx.fillText(glyph, cx, cy);
           }

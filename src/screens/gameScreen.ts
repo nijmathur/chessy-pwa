@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard, type BoardState } from '../board/ChessBoard';
 import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate, type PgnResult } from '../board/moveGuard';
+import { PIECE_GLYPHS } from '../board/glyphs';
 import { explainBetterMoveText } from '../engine/explain';
 import type { Difficulty } from '../engine/ai';
 
@@ -9,10 +10,6 @@ export interface GameParams {
   playerColor: 'w' | 'b';
   difficulty: Difficulty;
 }
-
-const PIECE_NAMES: Record<string, string> = {
-  p: '♙', n: '♘', b: '♗', r: '♖', q: '♕', k: '♔',
-};
 
 export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   const { playerColor, difficulty } = params;
@@ -65,10 +62,10 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     <dialog class="promo-dialog" id="promo-dialog">
       <h3>Promote pawn to:</h3>
       <div class="promo-options">
-        <button data-piece="q">♕ Queen</button>
-        <button data-piece="r">♖ Rook</button>
-        <button data-piece="b">♗ Bishop</button>
-        <button data-piece="n">♘ Knight</button>
+        <button data-piece="q">♛︎ Queen</button>
+        <button data-piece="r">♜︎ Rook</button>
+        <button data-piece="b">♝︎ Bishop</button>
+        <button data-piece="n">♞︎ Knight</button>
       </div>
     </dialog>
   `;
@@ -185,10 +182,11 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     const wCap = root.querySelector('#cap-white')!;
     const bCap = root.querySelector('#cap-black')!;
     // White captured = black pieces missing; Black captured = white pieces missing
-    wCap.textContent = Object.entries(counts.b).flatMap(([t, n]) =>
-      Array(Math.max(0, n)).fill({ p:'♟',n:'♞',b:'♝',r:'♜',q:'♛' }[t] ?? t)).join('');
-    bCap.textContent = Object.entries(counts.w).flatMap(([t, n]) =>
-      Array(Math.max(0, n)).fill(PIECE_NAMES[t] ?? t)).join('');
+    // Both rows use the ONE filled-glyph family; CSS colours them.
+    wCap.innerHTML = Object.entries(counts.b).flatMap(([t, n]) =>
+      Array(Math.max(0, n)).fill(`<span class="cap-b">${PIECE_GLYPHS[t] ?? t}</span>`)).join('');
+    bCap.innerHTML = Object.entries(counts.w).flatMap(([t, n]) =>
+      Array(Math.max(0, n)).fill(`<span class="cap-w">${PIECE_GLYPHS[t] ?? t}</span>`)).join('');
   }
 
   function showPromoDialog(): Promise<string> {
@@ -203,6 +201,9 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
         resolve(btn.dataset.piece!);
       };
       dialog.addEventListener('click', handler);
+      // Escape closes the dialog without a pick — auto-queen instead of a
+      // promise that never resolves (used to soft-lock the game).
+      dialog.addEventListener('cancel', () => resolve('q'), { once: true });
     });
   }
 

@@ -91,10 +91,10 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     <dialog class="promo-dialog" id="promo-dialog">
       <h3>Promote pawn to:</h3>
       <div class="promo-options">
-        <button data-piece="q">♕ Queen</button>
-        <button data-piece="r">♖ Rook</button>
-        <button data-piece="b">♗ Bishop</button>
-        <button data-piece="n">♘ Knight</button>
+        <button data-piece="q">♛︎ Queen</button>
+        <button data-piece="r">♜︎ Rook</button>
+        <button data-piece="b">♝︎ Bishop</button>
+        <button data-piece="n">♞︎ Knight</button>
       </div>
     </dialog>
   `;
@@ -340,6 +340,9 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
         resolve(btn.dataset.piece!);
       };
       dialog.addEventListener('click', handler);
+      // Escape closes the dialog without a pick — auto-queen instead of a
+      // promise that never resolves (used to soft-lock the game).
+      dialog.addEventListener('cancel', () => resolve('q'), { once: true });
     });
   }
 
