@@ -1,159 +1,269 @@
-# Chessy → End-to-End Chess Teaching & Playing Platform
+# Chessy → Offline-First Chess Learning & Playing Platform (Beginner → 1500)
 
-Product + compliance roadmap. Target users: children (5–17) and their
-parents/coaches, worldwide with focus on USA, EU, India.
+Product + technical + compliance roadmap.
+
+**Hard constraints (product principles):**
+1. **Zero server-side code** — everything runs on-device; the Cloudflare
+   Workers deploy is a *static file host* (assets only). No accounts, no
+   sync servers. Progress lives locally; export/import is a file.
+2. **Installable PWA, fully offline** — iOS (Add to Home Screen) and
+   Android (TWA/PWA). After first load + pack download, the app works
+   in airplane mode.
+3. **Teaching-first** — every game ends in a learning moment, not just
+   a score.
 
 ---
 
-## 1. Product vision
+## 1. What "beginner → 1500" actually means
 
-One PWA that takes a player from "knows how the knight moves" to "plays a
--rated game with post-game analysis", with the teaching layer (lessons,
-tutor, spaced drills) and the playing layer (games vs engine, eventually
-vs other players) built on the same engine and same move-history core.
+Decompose the rating span into what *changes* in a player's skill.
+Evidence base: lower-rated games are decided overwhelmingly by tactics
+(hanging pieces, missed short mates) — so the curriculum is tactics-heavy
+below ~1200 and only adds calculation/positional depth near 1500.
 
-Current state (what exists): canvas board, engine (iterative deepening
-alpha-beta), 20+ lessons, 15 strategy drills, tutor with centipawn-loss
-analysis, PGN export, PWA/offline, Cloudflare Workers deploy.
+| Band | Rating | Skills to build |
+|---|---|---|
+| L0 | new / <400 | piece movement, board coordinates, check vs mate vs stalemate, "capturing = good" |
+| L1 | 400–800 | stop hanging pieces (see checks/captures/threats of the opponent), basic mates (KQ, KR, ladder), simple 2-ply tactics |
+| L2 | 800–1100 | core tactics: fork, pin, skewer, discovered attack, removal of defender; counting; must-know endgames (rook+king basics, pawn races) |
+| L3 | 1100–1300 | multi-move calculation (2–3 plies deep), candidate-moves discipline, trade evaluation, pawn-structure basics, opening *principles* (center, development, king safety) over theory |
+| L4 | 1300–1500 | positional play (outposts, weak squares, bad pieces), exchanges with a plan, technique: converting winning positions, longer tactical combinations, a tiny 2-variant opening repertoire |
 
-## 2. Feature roadmap
+The platform's job at each band: **diagnose** (placement + ongoing),
+**train** (deliberate practice), **correct** (blunder review with
+explanations), and **confirm** (calibrated play vs engine levels).
 
-### Phase 1 — Solidify the core (4–6 weeks)
-- **Game persistence**: save games (PGN + FEN checkpoints) to localStorage/
-  IndexedDB; resume unfinished games; per-user local profile (name, age
-  band, puzzle/game history).
-- **Board themes + piece sets**: keep the glyph fallback, add SVG piece
-  sets (Cburn/Merida) — removes the last platform-specific glyph quirks
-  and looks professional.
-- **Board interactions**: drag-and-drop in addition to tap-tap, legal-move
-  hints toggle, coordinate labels toggle.
-- **Accessibility pass**: full keyboard play (arrow keys + enter), ARIA
-  live region for move announcements, focus outlines, reduced-motion.
-- **Puzzle verification**: run every lesson FEN through a validator in CI
-  (already covered by content.test.ts — extend to check uniqueness and
-  difficulty ordering).
+## 2. Training science → platform design principles
 
-### Phase 2 — Structured curriculum (6–10 weeks)
-- **Learning paths**: ordered modules (rules → checkmates → openings →
-  tactics → endgames → strategy) with prerequisites and mastery
-  thresholds; "spaced repetition" deck of missed puzzles.
-- **Tactics trainer**: mate-in-N generator from a puzzle DB (CC BY lichess
-  puzzle DB subset or self-authored), with ELO-style adaptive difficulty.
-- **Post-game analysis**: every finished game auto-analysed (current eval
-  worker at higher depth), annotated PGN export, "moments" timeline
-  (blunders/mistakes/improvements) — reuses tutor.ts verbatim.
-- **Progress dashboards for parents/coaches**: local-first, shareable via
-  exported JSON/PGN (no server dependency in this phase).
-- **Offline-first**: all content bundled; service worker precache covers
-  lessons + puzzles; only analysis needs a device (already on-device).
+What the evidence supports, and what each finding means for Chessy:
 
-### Phase 3 — Accounts + cloud sync (only after compliance gates below)
-- **Auth**: passwordless (magic link / Google) with a **child account
-  flow** (see §4). Sync progress, cross-device.
-- **Coach tools**: assignment of lesson sets, review of student games.
-- **Ranked casual play vs other users** (Phase 4): requires chat
-  moderation or chat-free design (recommended: **no chat at launch**),
-  matchmaking restricted to verified-age cohorts, report/block.
+1. **Deliberate practice beats playing games** — a large Chess.com study
+   (N = 44,213, longitudinal, time-stamped) found practice activities
+   improve rapid rating ≈ **3.6× more per hour** than playing games
+   (≈3.1 pts/h vs ≈0.9 pts/h). → *Design:* the home screen leads with
+   training, not "Play"; games are framed as practice application with a
+   fixed review step afterwards.
+2. **The Steps Method (Stappenmethode, Brunia & van Wijgerden)** — the
+   de-facto standard structured curriculum for chess education: small
+   graded steps, each mixing instruction + many small exercises, then
+   workbook testing. → *Design:* the curriculum in §5 is modelled as
+   steps with prerequisites and mastery gates, not a free lesson list.
+3. **The Woodpecker Method (Smith & Tikkanen)** — solving the *same*
+   tactics set repeatedly in cycles until patterns are instant.
+   Observational platform data (120k attempts) shows accuracy ↑ ~10 pts
+   and time ↓ ~21% between cycles 1→2 (survivorship-biased, but the
+   pattern-recognition rationale is solid cognitive science — chunk
+   automatization). → *Design:* "Woodpecker sets": ~30 themed puzzles
+   solved in timed cycles 1→3 with per-cycle stats. Core of the L2+
+   training loop.
+4. **Spaced repetition (Anki/FSRS)** — the most robust learning-technology
+   finding; Chessable's MoveTrainer is built on it. → *Design:* every
+   failed puzzle/blunder becomes a **card** scheduled by FSRS (open
+   algorithm, runs client-side); "due" cards surface in daily training.
+5. **Retrieval practice & immediate feedback** — solving (retrieving) with
+   instant, specific feedback beats re-reading. → *Design:* puzzles
+   require physically playing the moves on the board (no multiple
+   choice); feedback = the tutor explanation engine, immediately.
+   Interleaving (mixing themes) beats blocked practice for retention —
+   daily sessions mix themes by default.
+6. **Blunder-check habit (Heisman's "real chess" checklist)** — before
+   every move: check/capture/threat scan. → *Design:* a trainable
+   pre-move ritual: in "Discipline mode" the player must *tag the
+   opponent's threat* before moving; correct tagging is scored.
+7. **Blunder re-training** — the fastest rating gains below 1500 come
+   from eliminating one's own recurring blunders. → *Design:* every
+   analysed game feeds the **Blunder Gym**: re-solve your own blunder
+   positions later (they become SRS cards tagged by mistake type).
 
-### Phase 4 — Community & content (last)
-- Video lessons, coach-authored content, tournaments (engine-proctored),
-  private clubs. Community features are the highest compliance surface;
-  ship them last and behind the finished compliance stack.
+## 3. Engine & analysis architecture (offline)
 
-## 3. Technical direction
-- Keep the current stack (no-framework TS + chess.js + workers + Vite PWA).
-  Introduce a thin state layer (e.g. nanostores) rather than a framework.
-- Engine: keep on-device Web Workers (perfect for privacy — analysis never
-  leaves the device). Consider WASM Stockfish as an opt-in "Expert"
-  analysis for older users.
-- Backend (Phase 3+): Cloudflare Workers + D1 + R2. Choose regions and
-  configure data residency BEFORE onboarding EU users.
-- CI: GitHub Actions — tsc, vitest, Playwright smoke (start game, make a
-  move, PGN export), lighthouse budget, and a `wrangler versions upload`
-  preview + `wrangler deploy` on main.
+### 3.1 Two engines, two jobs
+- **Play engine (existing, keep):** the custom minimax/alpha-beta in
+  `src/engine/` is small (KBs), instant-start, good enough for
+  Beginner–Medium play and tutor depth-2 checks. Zero cost to the
+  offline bundle.
+- **Analysis engine (new): Stockfish WASM.** Use the `stockfish` npm
+  package's **lite single-threaded WASM build**: ~1–2 MB engine, no
+  SharedArrayBuffer, no COOP/COEP headers needed, runs in a Web Worker
+  even on iOS Safari. With the NNUE file (~40 MB, optional pack) it is
+  far beyond 1500-level analysis at depth 12–18. The multi-threaded
+  full build (~94 MB, needs cross-origin isolation) is explicitly
+  avoided: it complicates PWA caching and iOS storage for no practical
+  gain at our analysis depths.
 
-## 4. Child-compliance architecture (USA + EU + India)
+### 3.2 Analysis pack (on-demand, offline)
+- The app shell stays small (<300 KB). Stockfish + NNUE ship as an
+  **"Analysis Pack"** downloaded once from the static host into the
+  Cache API (not localStorage), with visible size + progress UI and
+  "download on Wi-Fi" defaults. Deleting is always possible;
+  re-download too.
+- Playing strengths: use UCI `Skill Level` / `UCI_LimitStrength` to
+  scale Stockfish from ~800 to ~2500 for "Play vs Stockfish"; keep the
+  custom engine as the zero-download default for beginners ("instant
+  engine") with an upgrade prompt once they clear L2.
 
-The three regimes differ, so design to the **strictest common
-denominator** and localise only where required.
+### 3.3 Blunder classification (Lichess semantics)
+Do **not** use raw centipawn thresholds — a 0.3 pawn drop is nothing in
+a +9 position and everything at 0.0. Convert engine cp (or mate scores)
+to a **win probability** with the standard logistic curve and classify
+by Win% drop for the mover, thresholds matched to Lichess's public
+behaviour (inaccuracy ≈ 10–20% drop, mistake ≈ 20–30%, blunder > 30%).
+Depth 14–18 per position is ample for ≤1500 review; a "quick review"
+preset (depth 10) keeps a 40-move game under ~2–3 minutes on a
+mid-range phone.
 
-| Regime | Law | Child threshold | Key obligation |
-|---|---|---|---|
-| USA | COPPA (+ FTC rule updates) | under 13 | verifiable parental consent before collecting personal info from a child; parental access/deletion |
-| EU/EEA | GDPR Art. 8 (+ national age laws) | 13–16 (member-state specific; 16 default) | verifiable parental consent for ISS offered to a child below the national age; DPIA (children = vulnerable) |
-| UK (if served) | Age Appropriate Design Code | under 18 | privacy-by-default for minors (high privacy default) |
-| India | DPDP Act 2023 | under 18 (unless rules lower it) | verifiable parental consent; **no tracking, behavioural monitoring, or targeted advertising at children** |
+## 4. Teachable moments — the explanation engine
 
-### 4.1 The core design decision: two tiers
-- **Guest mode (default, no account)**: zero personal data collected.
-  Progress in localStorage only; nothing about the child is transmitted.
-  This is compliant with all three regimes as-is (nothing collected),
-  provided: no third-party analytics/tracker scripts, no ads, no external
-  fonts, no log IP retention beyond short-lived abuse logs.
-- **Account mode (opt-in)**: required before ANY cloud feature. A user who
-  self-reports as below the child threshold in their jurisdiction cannot
-  create an account without completed parental consent.
+Stockfish says *what*; it does not say *why*, and "why" is where
+learning happens. Build the explanation as a deterministic taxonomy over
+concrete position features (extends the existing `src/engine/tutor.ts` +
+`explain.ts`), evaluated on both the played move and the best move:
 
-### 4.2 Age gate + verifiable parental consent (VPC)
-1. At account creation, ask date of birth (or age band). Store the age
-   band, never the full DOB, for guests; for accounts store DOB only as
-   long as needed to keep computing the band.
-2. If below the child threshold for the user's region (US <13, EU <16 or
-   national age, India <18):
-   - Block self-serve signup. Show parent flow instead.
-   - **VPC methods accepted** (COPPA's enumerated list): payment card
-     deposit + micro-charge-and-refund (stripe, refund immediately),
-     government-ID check via anonymised vendor (Stripe Identity/K-ID,
-     discard the document), video-conference check, or a delegated
-     consent provider (kidsafe/PRIVO style). Do NOT rely on email
-     confirmation alone — FTC treats that as insufficient; India DPDP
-     also expects a stronger standard.
-   - Consent record: who consented, method, timestamp, text of the
-     consent notice, IP-independent evidence — retained while the child
-     account lives + statutory limitation period.
-3. **Cross-region routing**: apply the child threshold of the strictest
-   regime the user falls into (a 15-year-old in Germany needs consent;
-   the same flow serves them; an Indian 16-year-old needs consent even
-   though a German 16-year-old wouldn't).
+1. **Material**: hanging piece? winning a capture? trapped piece?
+   (exchange resolution on the target square)
+2. **Mate**: mate now / mate threat created / mate threat averted
+3. **Tactics**: fork (≥2 attacked pieces), pin, skewer, discovered
+   attack, removal of the defender, double attack king+piece
+   (attackers/set from `chess.attackers`, already used in tutor.ts)
+4. **King safety**: exposed king, castling rights lost, pawn shield broken
+5. **Positional**: knight on rim, rook inactive, undeveloped minor,
+   centre control gained/lost, pawn structure (isolated/doubled) —
+   the opening tips in tutor.ts generalise to full-game moments
+6. **Tempo/plan**: developing move vs passive retreat; trade good vs
+   bad (who benefits from simplification)
 
-### 4.3 Data rules for child accounts (all regions)
-- **Collect minimum**: first name or nickname + parent e-mail + age band.
-  No photos, no school, no contacts, no precise location, no phone.
-- **India DPDP hard line**: no tracking or behavioural monitoring of
-  children → no recommendation personalisation that profiles the child,
-  no ad-targeting of any kind (recommend: no ads at all).
-- **COPPA/FTC hard line**: no third-party trackers/SDKs that collect PII;
-  signed SDK contracts; no behavioural profiling for anything not
-  strictly necessary for the service.
-- **GDPR Art. 8 + DPIA**: run a DPIA before launch (children = Art. 35
-  trigger), document it, keep lawful basis = consent (parental) for
-  child accounts; provide child-readable privacy notice ("plain words"
-  version) alongside the parent notice.
-- **Retention & deletion**: parent can delete the child account and all
-  data at any time from the dashboard; inactive child accounts purged
-  after 12 months; backups purged within 30 days of deletion.
-- **Parental controls**: screen/activity reports to the parent (what
-  games played, no verbatim content), spend controls, contact controls.
-- **Community safety (Phase 4)**: no chat at launch; if added, COPPA
-  requires it to be moderable + restrictable by the parent; DSA
-  obligations (report/response mechanisms, TRO compliance) and India IT
-  Rules grievance officer apply once community exists.
+Output format per moment (the "teachable moment" card):
+> **What happened** (plain words) → **Why it mattered** (what the better
+> move buys, quantified: "wins a fork; the queen also stops …") →
+> **The habit** (one-line rule: "Before moving, ask: what does my
+> opponent threaten?") → **Practice** (one-click: add 2 similar
+> positions to today's drills).
 
-### 4.4 Operational checklist before launch
-- [ ] Privacy policy (adult) + child-friendly version, both linked in-app
-- [ ] DPIA completed and signed off
-- [ ] VPC flow implemented + evidence stored (test the full funnel)
-- [ ] Data map: every field, every store, every processor (Cloudflare,
-      Stripe, e-mail provider) with DPA in place; SCCs where relevant
-- [ ] Deletion/export tooling proven (GDPR Art. 15/17 + COPPA access)
-- [ ] No third-party scripts without consent-or-necessity review; CSP locked
-- [ ] Cookie/tracking-free by default (PWA needs no cookie banner — keep it that way)
-- [ ] COPPA safe-harbor certification (kidSAFE / iRB) — recommended, not required
-- [ ] Grievance officer + response SLAs for India IT Rules once accounts exist
-- [ ] Annual review: FTC COPPA rule amendments + EU member-state age changes + DPDP rules
+Explanations are generated on-device, deterministic, localisable, and
+child-safe by construction (§7).
 
-## 5. Suggested sequencing
-1. Now: Phase 1 + guest-mode compliance hardening (privacy page, no trackers, CSP).
-2. Phase 2 while running COPPA-safe-harbor assessment in parallel.
-3. Phase 3 only after: DPIA signed, VPC funnel tested, deletion tooling proven.
-4. Phase 4 community last, chat-free or moderation-first.
+## 5. Learning curriculum (replaces the flat lesson list)
+
+A skill-tree of **Steps** (Steps-Method inspired) inside 6 tracks, each
+with instruction cards → interactive board exercises → mastery gate:
+
+- **T1 Rules & Board** (L0): movement, check/mate/stalemate, castling,
+  en passant, promotion — most of the current 20+ lessons live here.
+- **T2 Seeing the Board** (L1): hanging pieces ("is it defended?"),
+  capture sequences (counting), the checks/captures/threats ritual,
+  basic mates vs engine (KQ, ladder rook+rook, then KR).
+- **T3 Tactics Core** (L2): the six weapon patterns (fork, pin, skewer,
+  discovered, double attack, removal of defender) — each taught then
+  drilled via Woodpecker sets.
+- **T4 Calculation** (L3): candidate moves, "checks, captures, threats"
+  for *your side*, 2–3 ply forced sequences, trade evaluation (material
+  × activity), Discipline-mode habit training.
+- **T5 Endgames** (L2–L4): key squares & opposition, pawn endings,
+  Lucena/Philidor (late L4), practical fortress-lite.
+- **T6 Openings & Strategy** (L3–L4): principles → a 2-variant repertoire
+  (e.g. Italian as White; Caro-Kann/Scandinavian as Black) taught as
+  *ideas* + model games, no theory dumps; mini-plans per opening.
+
+**Daily session** (the habit loop): due SRS cards → one Woodpecker cycle
+or tactic set → optionally one game → auto review (teachable moments) →
+Blunder Gym cards from that review. 10–20 min is a complete session.
+
+**Placement**: a 12-position adaptive calibration sets the starting step
+and seeds a local puzzle rating (Glicko-style, updated per result and
+calibrated against engine-level game results).
+
+## 6. Technical plan (no-server PWA)
+
+- **Storage**: IndexedDB for progress (curriculum state, SRS cards,
+  puzzle results, game archive with PGN), Cache API for app shell +
+  engine/puzzle packs. Export/import = JSON file (+ PGN collection).
+- **Service worker**: precache app shell + curriculum JSON; lazy caches:
+  `analysis-pack` (Stockfish wasm + NNUE), `puzzle-pack-<band>`, piece-set
+  SVGs. Budgets: shell <300 KB, analysis pack ~45 MB, puzzle packs
+  1–3 MB each. iOS quirk: storage of non-installed web tabs is
+  evictable → detect installed-mode and hint "install to keep your
+  packs"; re-download is always possible.
+- **PWA**: manifest is already good (standalone, maskable icons). Add:
+  iOS splash set, WASM streaming compile; vite-plugin-pwa
+  `autoUpdate` already handles updates.
+- **Workers**: analysis worker (Stockfish, one instance, UCI protocol),
+  puzzle timing/stats worker; everything else stays main-thread.
+- **CI/CD (static only)**: existing flow — tsc, vitest, build,
+  `wrangler deploy` on push to main; add a Playwright offline test
+  (load, go offline, play + analyse a game) and a size-budget check on
+  the app shell.
+- **Risks**: iOS storage eviction (mitigate: install hint + packs),
+  Stockfish wasm perf on older iOS (spike first — Phase 0),
+  SRS over-engineering (ship an interval-ladder first, full FSRS later).
+
+## 7. Child-compliance (USA + EU + India)
+
+The no-server constraint makes compliance *stronger*: guest mode with
+zero data collection satisfies COPPA (US <13), GDPR Art. 8 (EU, 13–16
+by member state) and the DPDP Act 2023 (India <18) without any consent
+flow — nothing is collected. The strictest regime (India: no tracking of
+anyone under 18) is honoured by the platform's own principles.
+
+Rules adopted platform-wide:
+- **No analytics, no ads, no third-party trackers, no external fonts** —
+  also covers DPDP's no-tracking-of-children hard line.
+- Pack downloads are plain static GETs of content — no personal data.
+- A short, plain-words privacy page ("What Chessy collects: nothing;
+  your games and progress never leave your device") lives in-app.
+- If accounts/cloud sync are ever added (they would break constraint 1),
+  that requires the full architecture from the previous roadmap revision:
+  verifiable parental consent (COPPA-enumerated methods — card deposit,
+  anonymised ID vendor, video check; email alone is insufficient),
+  DPIA before launch (GDPR Art. 35), parental deletion tooling, data
+  processor DPAs, child-readable notices, and COPPA safe-harbor
+  certification (kidSAFE / iRB) as recommended practice. Treat that as
+  a fork in the road requiring explicit product + legal decision.
+
+## 8. Phased roadmap
+
+### Phase 0 — Feasibility spikes (1 week)
+- [ ] Stockfish lite wasm in a Vite worker on iOS Safari + Android
+      Chrome: analyse a 40-ply game at depth 12; measure time/battery.
+- [ ] Cache API pack download/rehydration flow on an installed iOS PWA;
+      confirm eviction behaviour.
+- [ ] Win%-curve classification sanity-checked against Lichess on 10
+      famous games.
+
+### Phase 1 — Analysis & teachable moments (2–4 weeks)
+- [ ] Game review screen: move list + eval bar + per-move classification
+      (by Win% drop) + accuracy score.
+- [ ] Explanation engine v1: material, mate, fork/pin/skewer/discovered,
+      king safety, development — reusing tutor.ts features.
+- [ ] Teachable-moment cards from every review; PGN export with NAGs +
+      comments.
+- [ ] Play vs Stockfish (Skill-Level scaled) as opt-in alongside the
+      instant custom engine.
+- *Acceptance*: a game played offline can be reviewed offline with
+  explanations; a 40-move game reviews in ≤3 min on a mid-range phone.
+
+### Phase 2 — Learning core rebuild (4–8 weeks)
+- [ ] Step/skill-tree data model + mastery gates; migrate existing
+      lessons into T1/T2.
+- [ ] Puzzle engine: themed sets (mate-in-1/2, fork, pin, …) with
+      Woodpecker cycles; solve-on-board interaction.
+- [ ] SRS-lite (interval ladder → then FSRS) + daily-session screen.
+- [ ] Placement test + local puzzle rating.
+- [ ] Blunder Gym: own blunders → SRS cards.
+- *Acceptance*: a new player is placed in ~5 min and has a complete
+  daily loop for their band.
+
+### Phase 3 — Depth to 1500 (6–10 weeks)
+- [ ] T4 calculation training + Discipline mode (threat-tagging ritual).
+- [ ] T5 endgame track with engine-verified technique positions.
+- [ ] T6 opening-ideas track + bundled annotated model games.
+- [ ] Explanation engine v2 (positional features), full FSRS.
+- [ ] Progress dashboard: rating trajectory, per-theme accuracy,
+      blunder-type heatmap; export for a parent/coach (JSON + print-PDF).
+- *Acceptance*: curriculum covers L0→L4 with gates calibrated so
+  completing T4–T6 corresponds to ~1400–1500 play.
+
+### Phase 4 — Polish & distribution (2–4 weeks)
+- [ ] SVG piece sets + board themes; sounds; haptics.
+- [ ] Accessibility: keyboard play, screen-reader move announcements.
+- [ ] Offline Playwright CI; install UX (iOS/Android instructions in-app).
+- [ ] §7 compliance checklist re-audit before any public push.
