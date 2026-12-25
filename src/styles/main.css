@@ -199,8 +199,8 @@ button:disabled { opacity: 0.4; cursor: default; }
   display: flex; justify-content: center;
   width: 100%; max-width: 480px; aspect-ratio: 1 / 1;
   margin: 0 auto;
+  flex-shrink: 0;   /* hold the square shape; let the page scroll instead */
 }
-.session-board-area canvas { width: 100% !important; height: 100% !important; }
 .session-status { color: var(--text-muted); font-size: 13px; }
 .session-info { font-size: 14px; }
 .session-feedback { min-height: 40px; font-size: 14px; padding: 4px 0; }

@@ -22,6 +22,7 @@ export function sessionScreen(root: HTMLElement): () => void {
       </div>
       <div class="session-info" id="ses-info"></div>
       <div class="session-feedback" id="ses-feedback"></div>
+      <button class="btn-primary" id="ses-next-btn" style="display:none">Next puzzle →</button>
       <div class="panel-btns">
         <button class="btn-secondary" id="ses-menu-btn">Main Menu</button>
       </div>
@@ -34,6 +35,11 @@ export function sessionScreen(root: HTMLElement): () => void {
   const statusEl = root.querySelector('#ses-status')!;
   const infoEl = root.querySelector('#ses-info') as HTMLElement;
   const feedbackEl = root.querySelector('#ses-feedback') as HTMLElement;
+  const nextBtn = root.querySelector('#ses-next-btn') as HTMLButtonElement;
+  nextBtn.addEventListener('click', async () => {
+    cards = await dbAll<CardWithPuzzle>('cards');
+    await next();
+  });
 
   interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string; theme?: Puzzle['theme']; }
   let cards: CardWithPuzzle[] = [];
@@ -43,6 +49,7 @@ export function sessionScreen(root: HTMLElement): () => void {
   let solved = false;
   let killed = false;
   let done = 0;
+  let boardFen: string | null = null;   // position after the attempted move
 
   (async () => {
     cards = await sanitizeCards(await dbAll<CardWithPuzzle>('cards'));
@@ -80,7 +87,9 @@ export function sessionScreen(root: HTMLElement): () => void {
     solved = false;
     selected = null;
     targets = new Set();
+    boardFen = null;
     feedbackEl.textContent = '';
+    nextBtn.style.display = 'none';
 
     const due = pickDue(cards, 1, Date.now()) as CardWithPuzzle[];
     if (due.length > 0) {
@@ -140,6 +149,7 @@ export function sessionScreen(root: HTMLElement): () => void {
         if (played) {
           const correct = (selected + sq) === current.puzzle.answer
             || (selected + sq) === current.puzzle.answer.slice(0, 4);
+          boardFen = chess.fen();
           board.render({
             fen: chess.fen(), playerColor: chess.turn() === 'w' ? 'w' : 'b',
             selectedSquare: null, targetSquares: new Set(),
@@ -192,11 +202,25 @@ export function sessionScreen(root: HTMLElement): () => void {
       });
     }
 
-    setTimeout(async () => {
-      if (killed) return;
-      cards = await dbAll<CardWithPuzzle>('cards');
-      await next();
-    }, correct ? 900 : 2200);
+    // Deliberate pacing: show the result and wait for the player.
+    // On a miss, draw the correct move on the board (blue suggestion).
+    if (!correct && boardFen) {
+      const a = current.puzzle.answer;
+      // keep the puzzle's own orientation — do NOT flip the board just
+      // because the position after the attempt has the other side to move
+      const orientation = new Chess(current.puzzle.fen).turn() === 'w' ? 'w' : 'b';
+      board.render({
+        fen: boardFen,
+        playerColor: orientation,
+        selectedSquare: null, targetSquares: new Set(),
+        lastMoveFrom: null, lastMoveTo: null,
+        suggestedFrom: a.slice(0, 2), suggestedTo: a.slice(2, 4),
+      });
+      nextBtn.textContent = 'Try again →';
+    } else {
+      nextBtn.textContent = 'Next puzzle →';
+    }
+    nextBtn.style.display = 'block';
   }
 
   return () => { killed = true; board.destroy(); };
