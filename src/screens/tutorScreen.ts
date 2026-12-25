@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard, type BoardState } from '../board/ChessBoard';
+import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate, type PgnResult } from '../board/moveGuard';
 import {
   analyzePlayerMove,
   describeBetterMove,
@@ -79,6 +80,8 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
         <div class="captured-lbl">Moves:</div>
         <div class="move-history scroll-y" id="t-history"></div>
         <div class="panel-btns">
+          <button class="btn-secondary" id="t-copy-pgn-btn">Copy PGN</button>
+          <button class="btn-secondary" id="t-dl-pgn-btn">Download PGN</button>
           <button class="btn-secondary" id="t-new-btn">New Game</button>
           <button class="btn-secondary" id="t-menu-btn">Menu</button>
         </div>
@@ -122,6 +125,23 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
   let suggestedTo:   string | null = null;
   let moveHistory:  string[] = [];
 
+  // ── Safeguards ──────────────────────────────────────────────────────────────
+  // Per-worker request tokens: responses are only honoured when their echoed
+  // reqId matches the request currently in flight. Fixes "moves I didn't
+  // make": a stale AI reply from a previous game/position could land on the
+  // current board, and a stale eval reply could be attributed to the wrong move.
+  const aiGate = new ResponseGate();
+  const evalGate = new ResponseGate();
+  // While the promotion dialog is open the board must ignore clicks —
+  // otherwise a second handlePlayerMove can run concurrently and double-move.
+  let promoOpen = false;
+  // Sandbox position for the "See Better Move" demonstration. The REAL game
+  // state is never mutated for display — undo/re-apply on the real board
+  // desynced it from moveHistory on failure.
+  let demoFen: string | null = null;
+  let demoLastFrom: string | null = null;
+  let demoLastTo: string | null = null;
+
   // Per-turn snapshots
   let preMoveSnapshot: string | null = null;
   let playerLastUci:   string | null = null;
@@ -146,8 +166,11 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
   // aiWorker: computes the engine's reply
   const aiWorker   = new Worker(new URL('../workers/ai.worker.ts',  import.meta.url), { type: 'module' });
 
-  evalWorker.onmessage = (e: MessageEvent<{ betterMove: string | null; diff: number }>) => {
-    if (phase !== 'analyzing') return;
+  evalWorker.onmessage = (e: MessageEvent<{ betterMove: string | null; diff: number; reqId?: number }>) => {
+    // Safeguard: drop stale eval responses — they belong to an earlier move
+    // or game and must not be attributed to the move just played.
+    if (!evalGate.accept(e.data.reqId)) return;
+
     const { betterMove, diff } = e.data;
     const analysis = analyzePlayerMove(
       preMoveSnapshot!, playerLastUci!, betterMove, diff, playerColor,
@@ -156,8 +179,10 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     showPlayerFeedback(analysis);
   };
 
-  aiWorker.onmessage = (e: MessageEvent<{ uciMove: string | null }>) => {
-    if (phase !== 'ai_thinking') return;
+  aiWorker.onmessage = (e: MessageEvent<{ uciMove: string | null; reqId?: number }>) => {
+    // Safeguard: drop stale AI responses (old game, old position, superseded).
+    if (!aiGate.accept(e.data.reqId)) return;
+
     aiLblEl.textContent = '';
     const { uciMove } = e.data;
 
@@ -166,11 +191,14 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
       return;
     }
 
+    // Belt and braces: only apply when it is actually the AI's turn.
+    if (chess.turn() !== aiColor) return;
+
     const priorFen = chess.fen();
-    const result = chess.move({
+    const result = applyMove(chess, {
       from:       uciMove.slice(0, 2),
       to:         uciMove.slice(2, 4),
-      promotion:  uciMove[4] as any,
+      promotion:  uciMove[4],
     });
     if (!result) { transitionGameOver(); return; }
 
@@ -178,6 +206,7 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     lastMoveTo   = uciMove.slice(2, 4);
     suggestedFrom = suggestedTo = null;
     moveHistory.push(result.san);
+    assertHistoryConsistent(moveHistory, chess, 'tutorScreen/ai');
     updateMoveHistory();
 
     const narrative = analyzeAiMove(priorFen, uciMove, aiColor);
@@ -186,13 +215,14 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
 
   // ── Render helpers ──────────────────────────────────────────────────────────
   function getBoardState(): BoardState {
+    const inDemo = phase === 'showing_correction' && demoFen !== null;
     return {
-      fen: chess.fen(),
+      fen: inDemo ? demoFen! : chess.fen(),
       playerColor,
       selectedSquare: selected,
       targetSquares:  targets,
-      lastMoveFrom,
-      lastMoveTo,
+      lastMoveFrom:   inDemo ? demoLastFrom : lastMoveFrom,
+      lastMoveTo:     inDemo ? demoLastTo   : lastMoveTo,
       suggestedFrom,
       suggestedTo,
     };
@@ -314,7 +344,7 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
   }
 
   async function handlePlayerMove(from: string, to: string): Promise<void> {
-    if (phase !== 'player_turn') return;
+    if (phase !== 'player_turn' || promoOpen) return;
     if (chess.turn() !== playerColor) return;
 
     const moves = chess.moves({ verbose: true, square: from as any });
@@ -323,14 +353,16 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
 
     let promotion: string | undefined;
     if (candidate.flags.includes('p')) {
+      promoOpen = true;
       promotion = await showPromoDialog();
+      promoOpen = false;
     }
 
     preMoveSnapshot = chess.fen();
     playerLastUci   = from + to + (promotion ?? '');
     cachedAnalysis  = null;
 
-    const result = chess.move({ from, to, promotion: promotion as any });
+    const result = applyMove(chess, { from, to, promotion });
     if (!result) return;
 
     lastMoveFrom = from;
@@ -339,6 +371,7 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     selected = null;
     targets  = new Set();
     moveHistory.push(result.san);
+    assertHistoryConsistent(moveHistory, chess, 'tutorScreen/player');
     updateMoveHistory();
 
     if (chess.isGameOver()) {
@@ -361,11 +394,12 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
       fenBeforeMove: preMoveSnapshot,
       playerUciMove: playerLastUci,
       playerColor,
+      reqId: evalGate.issue(),
     });
   }
 
   board.onSquareClick = (sq: string) => {
-    if (phase !== 'player_turn') return;
+    if (phase !== 'player_turn' || promoOpen) return;
     if (chess.turn() !== playerColor) return;
 
     if (targets.has(sq)) {
@@ -415,17 +449,20 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     if (phase !== 'player_feedback' || !cachedAnalysis?.betterUci || !preMoveSnapshot) return;
     const betterUci = cachedAnalysis.betterUci;
 
-    // Rollback player's move and apply the better move for display
-    chess.undo();
-    const betterResult = chess.move({
+    // Safeguard: demonstrate the better move on a SANDBOX clone instead of
+    // undoing/re-applying on the real board — a failed re-apply used to
+    // desync the real game state from the move history permanently.
+    const demo = new Chess(preMoveSnapshot);
+    const demoResult = applyMove(demo, {
       from:      betterUci.slice(0, 2),
       to:        betterUci.slice(2, 4),
-      promotion: betterUci[4] as any,
+      promotion: betterUci[4],
     });
-    if (!betterResult) return;
+    if (!demoResult) return;
 
-    lastMoveFrom = betterUci.slice(0, 2);
-    lastMoveTo   = betterUci.slice(2, 4);
+    demoFen      = demo.fen();
+    demoLastFrom = betterUci.slice(0, 2);
+    demoLastTo   = betterUci.slice(2, 4);
 
     const explanation = describeBetterMove(preMoveSnapshot, playerLastUci!, betterUci);
     headlineEl.textContent = 'Here\'s the better move:';
@@ -442,15 +479,9 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
   undoBetterBtn.addEventListener('click', () => {
     if (phase !== 'showing_correction' || !preMoveSnapshot || !playerLastUci) return;
 
-    // Undo the demonstration move and re-apply the player's original move
-    chess.undo(); // back to preMoveSnapshot
-    const restored = chess.move({
-      from:      playerLastUci.slice(0, 2),
-      to:        playerLastUci.slice(2, 4),
-      promotion: playerLastUci[4] as any,
-    });
-    if (!restored) return;
-
+    // Safeguard: the real board still holds the player's original move
+    // (it was never undone) — just drop the sandbox demo and continue.
+    demoFen = demoLastFrom = demoLastTo = null;
     lastMoveFrom = playerLastUci.slice(0, 2);
     lastMoveTo   = playerLastUci.slice(2, 4);
     triggerAiMove();
@@ -469,7 +500,7 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     selected = null;
     targets  = new Set();
     render();
-    aiWorker.postMessage({ fen: chess.fen(), difficulty: 'Medium', aiColor });
+    aiWorker.postMessage({ fen: chess.fen(), difficulty: 'Medium', aiColor, reqId: aiGate.issue() });
   }
 
   // ── New game / menu ─────────────────────────────────────────────────────────
@@ -484,6 +515,11 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
     suggestedFrom = suggestedTo = null;
     preMoveSnapshot = playerLastUci = cachedAnalysis = null;
     moveHistory = [];
+    // Safeguard: invalidate in-flight worker responses from the old game
+    aiGate.invalidate();
+    evalGate.invalidate();
+    promoOpen = false;
+    demoFen = demoLastFrom = demoLastTo = null;
 
     statusEl.textContent   = 'Your turn';
     headlineEl.textContent = '';
@@ -499,6 +535,47 @@ export function tutorScreen(root: HTMLElement, params: TutorParams): () => void 
 
   root.querySelector('#t-new-btn')!.addEventListener('click', resetGame);
   root.querySelector('#t-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
+
+  // ── PGN export ──────────────────────────────────────────────────────────────
+  function currentResult(): PgnResult {
+    if (chess.isCheckmate()) return chess.turn() === 'w' ? '0-1' : '1-0';
+    if (chess.isDraw()) return '1/2-1/2';
+    return '*';
+  }
+
+  function sideName(color: 'w' | 'b'): string {
+    return color === playerColor ? 'Player' : `AI (${strategy ? strategy.title : 'Medium'})`;
+  }
+
+  function pgnText(): string {
+    return buildPgn(moveHistory, {
+      white: sideName('w'),
+      black: sideName('b'),
+      result: currentResult(),
+      event: strategy ? `Chessy tutor — ${strategy.title}` : 'Chessy tutor game',
+    });
+  }
+
+  function flashBtn(btn: HTMLButtonElement, text: string): void {
+    const original = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => { btn.textContent = original; }, 1200);
+  }
+
+  root.querySelector('#t-copy-pgn-btn')!.addEventListener('click', (e) => {
+    const pgn = pgnText();
+    const btn = e.currentTarget as HTMLButtonElement;
+    navigator.clipboard?.writeText(pgn)
+      .then(() => flashBtn(btn, 'Copied!'))
+      .catch(() => flashBtn(btn, 'Copy failed'));
+  });
+
+  root.querySelector('#t-dl-pgn-btn')!.addEventListener('click', () => {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const slug = strategy ? strategy.id : 'free';
+    downloadPgn(pgnText(), `chessy-tutor-${slug}-${stamp}.pgn`);
+  });
 
   // ── Initial render ──────────────────────────────────────────────────────────
   advanceTip();

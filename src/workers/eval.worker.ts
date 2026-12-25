@@ -6,26 +6,29 @@ interface EvalRequest {
   fenBeforeMove: string;
   playerUciMove: string;
   playerColor: 'w' | 'b';
+  /** Echoed back so the main thread can drop stale responses. */
+  reqId?: number;
 }
 
 interface EvalResponse {
   betterMove: string | null;
   diff: number;
+  reqId?: number;
 }
 
 self.onmessage = (e: MessageEvent<EvalRequest>) => {
-  const { fenBeforeMove, playerUciMove, playerColor } = e.data;
+  const { fenBeforeMove, playerUciMove, playerColor, reqId } = e.data;
 
   const bestUci = computeAiMove(fenBeforeMove, 'Medium', playerColor);
   if (!bestUci) {
-    self.postMessage({ betterMove: null, diff: 0 } as EvalResponse);
+    self.postMessage({ betterMove: null, diff: 0, reqId } as EvalResponse);
     return;
   }
 
   // Same move?
   if (bestUci.slice(0, 2) === playerUciMove.slice(0, 2) &&
       bestUci.slice(2, 4) === playerUciMove.slice(2, 4)) {
-    self.postMessage({ betterMove: null, diff: 0 } as EvalResponse);
+    self.postMessage({ betterMove: null, diff: 0, reqId } as EvalResponse);
     return;
   }
 
@@ -43,5 +46,5 @@ self.onmessage = (e: MessageEvent<EvalRequest>) => {
   const bScore = mmScore(bestUci);
   const diff   = bScore - pScore;
 
-  self.postMessage({ betterMove: diff > 30 ? bestUci : null, diff } as EvalResponse);
+  self.postMessage({ betterMove: diff > 30 ? bestUci : null, diff, reqId } as EvalResponse);
 };

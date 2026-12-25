@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard, type BoardState } from '../board/ChessBoard';
+import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate, type PgnResult } from '../board/moveGuard';
 import { explainBetterMoveText } from '../engine/explain';
 import type { Difficulty } from '../engine/ai';
 
@@ -52,6 +53,8 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
         <div class="move-history scroll-y" id="move-history"></div>
 
         <div class="panel-btns">
+          <button class="btn-secondary" id="copy-pgn-btn">Copy PGN</button>
+          <button class="btn-secondary" id="dl-pgn-btn">Download PGN</button>
           <button class="btn-secondary" id="new-game-btn">New Game</button>
           <button class="btn-secondary" id="menu-btn">Main Menu</button>
         </div>
@@ -88,6 +91,14 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   let over = false;
   let moveHistory: string[] = [];
   let annotations: Record<number, string> = {};
+
+  // ── Safeguards ──────────────────────────────────────────────────────────────
+  // Gates drop stale worker replies (old game / old position / superseded) —
+  // applying them was the "moves I didn't make" bug.
+  const aiGate = new ResponseGate();
+  // While the promotion dialog is open the board must ignore clicks —
+  // otherwise a second makePlayerMove can run concurrently and double-move.
+  let promoOpen = false;
 
   const statusLbl   = root.querySelector('#status-lbl')!;
   const aiLbl       = root.querySelector('#ai-lbl')!;
@@ -195,8 +206,48 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     });
   }
 
+  // ── PGN export ──────────────────────────────────────────────────────────────
+  function currentResult(): PgnResult {
+    if (!over) return '*';
+    if (chess.isCheckmate()) return chess.turn() === 'w' ? '0-1' : '1-0';
+    if (chess.isDraw()) return '1/2-1/2';
+    return '*';
+  }
+
+  function sideName(color: 'w' | 'b'): string {
+    return color === playerColor ? 'Player' : `AI (${difficulty})`;
+  }
+
+  function pgnText(): string {
+    return buildPgn(moveHistory, {
+      white: sideName('w'),
+      black: sideName('b'),
+      result: currentResult(),
+    });
+  }
+
+  function flashBtn(btn: HTMLButtonElement, text: string): void {
+    const original = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => { btn.textContent = original; }, 1200);
+  }
+
+  root.querySelector('#copy-pgn-btn')!.addEventListener('click', (e) => {
+    const pgn = pgnText();
+    const btn = e.currentTarget as HTMLButtonElement;
+    navigator.clipboard?.writeText(pgn)
+      .then(() => flashBtn(btn, 'Copied!'))
+      .catch(() => flashBtn(btn, 'Copy failed'));
+  });
+
+  root.querySelector('#dl-pgn-btn')!.addEventListener('click', () => {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    downloadPgn(pgnText(), `chessy-${stamp}-${playerColor === 'w' ? 'white' : 'black'}-${difficulty}.pgn`);
+  });
+
   async function makePlayerMove(from: string, to: string): Promise<void> {
-    if (thinking || over) return;
+    if (thinking || over || promoOpen) return;
     if (chess.turn() !== playerColor) return;
 
     // Check for promotion
@@ -206,7 +257,9 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
     let promotion: string | undefined;
     if (candidate.flags.includes('p')) {
+      promoOpen = true;
       promotion = await showPromoDialog();
+      promoOpen = false;
     }
 
     // Snapshot board before move
@@ -220,7 +273,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     feedbackPanel.style.display = 'none';
     resetRateButtons();
 
-    const result = chess.move({ from, to, promotion: promotion as any });
+    const result = applyMove(chess, { from, to, promotion });
     if (!result) return;
 
     lastMoveFrom = from;
@@ -230,6 +283,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     targets  = new Set();
 
     over = chess.isGameOver();
+    assertHistoryConsistent(moveHistory, chess, 'gameScreen/player');
     updateStatus();
     updateMoveHistory();
     updateCaptured();
@@ -244,11 +298,15 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     thinking = true;
     aiLbl.textContent = 'Thinking…';
     updateStatus();
-    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor });
+    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
   }
 
   aiWorker.onmessage = (e) => {
-    const { uciMove } = e.data;
+    const { uciMove, reqId } = e.data;
+
+    // Safeguard: drop stale responses (old game, old position, or already
+    // superseded) — applying them was the "moves I didn't make" bug.
+    if (!aiGate.accept(reqId)) return;
     thinking = false;
     aiLbl.textContent = '';
 
@@ -257,10 +315,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       return;
     }
 
+    // Belt and braces: only apply when it is actually the AI's turn.
+    if (chess.turn() !== aiColor) { updateStatus(); return; }
+
     const from = uciMove.slice(0, 2);
     const to   = uciMove.slice(2, 4);
-    const promo = uciMove[4] as any;
-    const result = chess.move({ from, to, promotion: promo });
+    const promo = uciMove[4];
+    const result = applyMove(chess, { from, to, promotion: promo });
     if (!result) { updateStatus(); return; }
 
     lastMoveFrom = from;
@@ -270,6 +331,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     targets  = new Set();
 
     over = chess.isGameOver();
+    assertHistoryConsistent(moveHistory, chess, 'gameScreen/ai');
     updateStatus();
     updateMoveHistory();
     updateCaptured();
@@ -348,7 +410,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
   // Board click handler
   board.onSquareClick = (sq: string) => {
-    if (over || thinking || chess.turn() !== playerColor) return;
+    if (over || thinking || promoOpen || chess.turn() !== playerColor) return;
 
     if (targets.has(sq)) {
       makePlayerMove(selected!, sq);
@@ -381,6 +443,9 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     moveHistory = [];
     annotations = {};
     showingBetter = false;
+    // Safeguard: invalidate any in-flight AI response from the old game
+    aiGate.invalidate();
+    promoOpen = false;
     feedbackPanel.style.display = 'none';
     evalWorker?.terminate();
     evalWorker = null;
@@ -394,7 +459,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       thinking = true;
       aiLbl.textContent = 'Thinking…';
       updateStatus();
-      aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor });
+      aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
     }
   });
 
@@ -413,7 +478,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     thinking = true;
     aiLbl.textContent = 'Thinking…';
     updateStatus();
-    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor });
+    aiWorker.postMessage({ fen: chess.fen(), difficulty, aiColor, reqId: aiGate.issue() });
   }
 
   return () => {
