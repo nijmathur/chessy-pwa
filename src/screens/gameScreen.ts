@@ -5,6 +5,8 @@ import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate
 import { PIECE_GLYPHS } from '../board/glyphs';
 import { explainBetterMoveText } from '../engine/explain';
 import { archiveGame } from './reviewScreen';
+import { playMove, playCapture, playCheck, playGameEnd } from '../board/sound';
+import { computeAiMove } from '../engine/ai';
 import type { Difficulty } from '../engine/ai';
 
 export interface GameParams {
@@ -47,6 +49,14 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
         <div class="captured-pieces" id="cap-black"></div>
         <hr class="sep">
 
+        <label class="discipline-toggle" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0;">
+          <input type="checkbox" id="discipline-check"> Discipline mode (tag the opponent's threat before every move)
+        </label>
+        <div id="discipline-area" style="display:none">
+          <div class="captured-lbl">What does the opponent threaten most?</div>
+          <div class="promo-options" id="discipline-options"></div>
+          <div id="discipline-feedback" style="font-size:12px;color:var(--text-muted);"></div>
+        </div>
         <div class="captured-lbl">Moves:</div>
         <div class="move-history scroll-y" id="move-history"></div>
 
@@ -101,6 +111,10 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   // FEN + UCI before each ply — the archive for post-game review
   let fensBefore: string[] = [];
   let uciHistory: string[] = [];
+  // Discipline mode: tag the opponent's threat before every player move
+  let discipline = false;
+  let disciplineAsked = false;   // have we asked for this turn already?
+  let disciplineScore = { hits: 0, misses: 0 };
 
   const statusLbl   = root.querySelector('#status-lbl')!;
   const aiLbl       = root.querySelector('#ai-lbl')!;
@@ -283,6 +297,9 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     const result = applyMove(chess, { from, to, promotion });
     if (!result) return;
 
+    if (result.captured) playCapture(); else playMove();
+    if (chess.inCheck()) playCheck();
+
     lastMoveFrom = from;
     lastMoveTo   = to;
     moveHistory.push(result.san);
@@ -419,9 +436,64 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     }
   });
 
+  // ── Discipline mode ─────────────────────────────────────────────────────────
+  root.querySelector('#discipline-check')!.addEventListener('change', (e) => {
+    discipline = (e.target as HTMLInputElement).checked;
+    disciplineAsked = false;
+    if (!discipline) (root.querySelector('#discipline-area') as HTMLElement).style.display = 'none';
+  });
+
+  /** Before the pending move (from→to), make the player tag the AI's best reply. */
+  async function askThreatTag(from: string, to: string): Promise<void> {
+    disciplineAsked = true;
+    const area = root.querySelector('#discipline-area') as HTMLElement;
+    const optionsEl = root.querySelector('#discipline-options') as HTMLElement;
+    const feedback = root.querySelector('#discipline-feedback') as HTMLElement;
+    area.style.display = 'block';
+    optionsEl.innerHTML = '';
+    feedback.textContent = 'Pick the opponent\'s strongest reply before you move.';
+
+    // Build candidates: engine best + 2 random legal decoys (positions AFTER player moves)
+    const probe = new Chess(chess.fen());
+    applyMove(probe, { from, to });
+    const replies = probe.moves({ verbose: true });
+    let bestReply = computeAiMove(probe.fen(), 'Medium', aiColor);
+    const bestSan = replies.find(m => (m.from + m.to) === bestReply)?.san ?? bestReply ?? '';
+    const decoys: string[] = [];
+    const shuffled = [...replies].sort(() => Math.random() - 0.5);
+    for (const m of shuffled) {
+      if (decoys.length >= 2) break;
+      if (m.san !== bestSan && !decoys.includes(m.san)) decoys.push(m.san);
+    }
+    const all = [bestSan, ...decoys].sort(() => Math.random() - 0.5);
+
+    for (const san of all) {
+      const b = document.createElement('button');
+      b.textContent = san;
+      b.addEventListener('click', () => {
+        if (san === bestSan) {
+          disciplineScore.hits++;
+          feedback.textContent = `✓ Correct — ${san} was indeed the threat. Make your move.`;
+        } else {
+          disciplineScore.misses++;
+          feedback.textContent = `✗ The real threat was ${bestSan}. Watch for it!`;
+        }
+        // reveal answer, let the move proceed
+        setTimeout(() => {
+          area.style.display = 'none';
+          disciplineAsked = false;
+          void makePlayerMove(from, to);
+        }, 900);
+      });
+      optionsEl.appendChild(b);
+    }
+  }
+
   // Archive finished games for post-game review (teachable moments)
   async function archiveIfOver(): Promise<void> {
     if (!over) return;
+    const playerWon = chess.isCheckmate() && chess.turn() !== playerColor;
+    playGameEnd(playerWon);
     const result: PgnResult = chess.isCheckmate()
       ? (chess.turn() === 'w' ? '0-1' : '1-0')
       : chess.isDraw() ? '1/2-1/2' : '*';
@@ -436,6 +508,10 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     if (over || thinking || promoOpen || chess.turn() !== playerColor) return;
 
     if (targets.has(sq)) {
+      if (discipline && !disciplineAsked) {
+        void askThreatTag(selected!, sq);
+        return;
+      }
       makePlayerMove(selected!, sq);
       return;
     }

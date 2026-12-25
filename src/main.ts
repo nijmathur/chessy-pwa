@@ -8,8 +8,9 @@ import { tutorScreen, type TutorParams } from './screens/tutorScreen';
 import { tutorStrategyScreen } from './screens/tutorStrategyScreen';
 import { reviewScreen } from './screens/reviewScreen';
 import { sessionScreen } from './screens/sessionScreen';
+import { openingsScreen } from './screens/openingsScreen';
 
-export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session';
+export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings';
 
 export interface NavEvent {
   to: ScreenName;
@@ -51,6 +52,9 @@ export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void
       break;
     case 'session':
       currentCleanup = sessionScreen(root);
+      break;
+    case 'openings':
+      currentCleanup = openingsScreen(root);
       break;
   }
 

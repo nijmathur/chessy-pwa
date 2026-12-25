@@ -28,9 +28,10 @@ const GLYPHS: Record<string, string> = {
 // colour-emoji font, which would break the forced text presentation above.
 const GLYPH_FONT = '"Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif';
 
-// Square colours
-const LIGHT_SQ = '#F0D9B5';
-const DARK_SQ  = '#B58863';
+// Square colours — from the user-selected theme (sound.ts owns presets)
+import { currentTheme } from './sound';
+const LIGHT_SQ = () => currentTheme().light;
+const DARK_SQ  = () => currentTheme().dark;
 
 // Highlight overlay colours
 const SEL_CLR    = 'rgba(246,246,105,0.80)';
@@ -49,6 +50,7 @@ export class ChessBoard {
   private ro: ResizeObserver;
 
   onSquareClick: ((sq: string) => void) | null = null;
+  private cursor: string | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -73,6 +75,28 @@ export class ChessBoard {
 
     this.ro = new ResizeObserver(() => this._resize());
     if (canvas.parentElement) this.ro.observe(canvas.parentElement);
+
+    // Keyboard play: arrows move a cursor, Enter acts like a click.
+    canvas.tabIndex = 0;
+    canvas.addEventListener('keydown', (e) => {
+      const cursors = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>;
+      if (cursors[e.key]) {
+        e.preventDefault();
+        if (!this.cursor) this.cursor = this.state?.playerColor === 'w' ? 'e2' : 'e7';
+        const [df, dr] = cursors[e.key];
+        this.cursor = String.fromCharCode(this.cursor.charCodeAt(0) + df)
+          + (parseInt(this.cursor[1]) + dr);
+        if (!/^[a-h][1-8]$/.test(this.cursor)) {
+          this.cursor = String.fromCharCode(Math.min(104, Math.max(97, this.cursor.charCodeAt(0))))
+            + String(Math.min(8, Math.max(1, parseInt(this.cursor[1]))));
+        }
+        this._draw();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.cursor && this.onSquareClick) this.onSquareClick(this.cursor);
+      }
+    });
+
     this._resize();
   }
 
@@ -124,7 +148,7 @@ export class ChessBoard {
         const isLight = (col + row) % 2 === 1;
 
         // ── Base square ──────────────────────────────────────────────────────
-        ctx.fillStyle = isLight ? LIGHT_SQ : DARK_SQ;
+        ctx.fillStyle = isLight ? LIGHT_SQ() : DARK_SQ();
         ctx.fillRect(x, y, sqSize, sqSize);
 
         // ── Last-move highlight ───────────────────────────────────────────────
@@ -149,6 +173,13 @@ export class ChessBoard {
         if (sq === state.selectedSquare) {
           ctx.fillStyle = SEL_CLR;
           ctx.fillRect(x, y, sqSize, sqSize);
+        }
+
+        // ── Keyboard cursor ──────────────────────────────────────────────────
+        if (sq === this.cursor) {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(80,160,255,0.9)';
+          ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
         }
 
         // ── Piece ─────────────────────────────────────────────────────────────
@@ -216,7 +247,7 @@ export class ChessBoard {
       {
         const { x, y } = colRowToPixel(leftCol, row, sqSize, state.playerColor);
         const isLight = (leftCol + row) % 2 === 1;
-        ctx.fillStyle = isLight ? DARK_SQ : LIGHT_SQ;
+        ctx.fillStyle = isLight ? DARK_SQ() : LIGHT_SQ();
         ctx.textAlign    = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(String(row + 1), x + 3, y + 2);
@@ -226,7 +257,7 @@ export class ChessBoard {
       {
         const { x, y } = colRowToPixel(col, bottomRow, sqSize, state.playerColor);
         const isLight = (col + bottomRow) % 2 === 1;
-        ctx.fillStyle = isLight ? DARK_SQ : LIGHT_SQ;
+        ctx.fillStyle = isLight ? DARK_SQ() : LIGHT_SQ();
         ctx.textAlign    = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillText(String.fromCharCode(97 + col), x + sqSize - 3, y + sqSize - 2);

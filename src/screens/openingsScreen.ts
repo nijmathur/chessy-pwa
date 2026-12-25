@@ -1,0 +1,196 @@
+import { Chess } from 'chess.js';
+import { navigate } from '../main';
+import { ChessBoard } from '../board/ChessBoard';
+import { OPENINGS, type Opening } from '../curriculum/openings.data';
+
+/**
+ * Openings & Counters — watch the strategy line move-by-move with teaching
+ * comments, then play the COUNTER line yourself; at quizPly you must find
+ * the key move unaided (the teachable moment).
+ */
+
+type Mode = 'browse' | 'watch' | 'counter';
+
+export function openingsScreen(root: HTMLElement): () => void {
+  root.innerHTML = `
+    <div class="session-screen">
+      <div class="review-title">Openings &amp; Counters</div>
+      <div class="review-status" id="op-status"></div>
+      <div id="op-browse" class="review-list"></div>
+      <div id="op-player" style="display:none">
+        <div class="session-board-area"><canvas id="op-canvas"></canvas></div>
+        <div class="session-info" id="op-info"></div>
+        <div class="session-feedback" id="op-feedback"></div>
+        <div class="panel-btns" id="op-btns"></div>
+      </div>
+      <div class="panel-btns">
+        <button class="btn-secondary" id="op-menu-btn">Main Menu</button>
+      </div>
+    </div>
+  `;
+
+  const browseEl = root.querySelector('#op-browse') as HTMLElement;
+  const playerEl = root.querySelector('#op-player') as HTMLElement;
+  const statusEl = root.querySelector('#op-status') as HTMLElement;
+  const canvas = root.querySelector('#op-canvas') as HTMLCanvasElement;
+  const board = new ChessBoard(canvas);
+  const infoEl = root.querySelector('#op-info') as HTMLElement;
+  const feedbackEl = root.querySelector('#op-feedback') as HTMLElement;
+  const btnsEl = root.querySelector('#op-btns') as HTMLElement;
+
+
+  // ── Browse ──────────────────────────────────────────────────────────────────
+  const sorted = [...OPENINGS].sort((a, b) => b.popularity - a.popularity);
+  browseEl.innerHTML = sorted
+    .map(o => `
+      <button class="review-row op-card" data-id="${o.id}">
+        <strong>${o.name}</strong> (${o.side}, ${o.movesStr})
+        <br><span style="color:var(--text-muted)">${o.summary}</span>
+      </button>`)
+    .join('');
+  statusEl.textContent = 'Pick an opening to learn it — then counter it yourself.';
+
+  browseEl.querySelectorAll('.op-card').forEach(el => {
+    el.addEventListener('click', () => {
+      const o = OPENINGS.find(x => x.id === (el as HTMLElement).dataset.id)!;
+      showOpen(o);
+    });
+  });
+
+  root.querySelector('#op-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
+
+  // ── Watch / counter player ──────────────────────────────────────────────────
+  function showOpen(o: Opening): void {
+    browseEl.style.display = 'none';
+    playerEl.style.display = 'block';
+    statusEl.textContent = o.name + ' — ' + o.movesStr;
+
+    let chess = new Chess();
+    let mode: Mode = 'watch';
+    let quizActive = false;
+
+    const showButtons = (defs: { label: string; fn: () => void }[]): void => {
+      btnsEl.innerHTML = '';
+      for (const d of defs) {
+        const b = document.createElement('button');
+        b.className = 'btn-secondary';
+        b.textContent = d.label;
+        b.addEventListener('click', d.fn);
+        btnsEl.appendChild(b);
+      }
+    };
+
+    function renderBoard(): void {
+      board.render({
+        fen: chess.fen(),
+        playerColor: 'w',
+        selectedSquare: null,
+        targetSquares: new Set(),
+        lastMoveFrom: null, lastMoveTo: null,
+        suggestedFrom: null, suggestedTo: null,
+      });
+    }
+
+    function info(): void {
+      const o2 = opening!;
+      infoEl.innerHTML = mode === 'watch'
+        ? `<strong>${o2.name}</strong> — ${o2.strategyIntro}<br><span style="color:var(--text-muted)">${o2.coreIdea}</span>`
+        : `<strong>Counter!</strong> ${o2.counterIntro}<br><span style="color:var(--accent)">Golden rule: ${o2.goldenRule}</span>`;
+    }
+
+    let opening: Opening = o;
+
+    // Stepper: rebuild the board per ply index.
+    let step = 0;
+    function drawStep(): void {
+      if (!opening) return;
+      const line = mode === 'watch' ? opening.strategyMoves : opening.counterMoves;
+      chess = new Chess();
+      for (let i = 0; i < step; i++) {
+        chess.move({ from: line[i].from, to: line[i].to, promotion: (line[i] as any).promotion });
+      }
+      renderBoard();
+      if (step > 0) {
+        const prev = line[step - 1];
+        infoEl.innerHTML = (mode === 'watch' ? opening.strategyIntro : opening.counterIntro)
+          + `<br><strong>${prev.san}</strong> — ${prev.comment}`;
+      } else {
+        info();
+      }
+      // quiz: when watching the counter line, at quizPly the USER must find the move
+      if (mode === 'counter' && step === opening.quizPly) {
+        startQuiz();
+      } else if (step < line.length) {
+        showButtons([
+          { label: step === 0 ? '▶ Start' : '▶ Next', fn: () => { step++; drawStep(); } },
+          { label: '◀ Back', fn: () => { if (step > 0) { step--; drawStep(); } } },
+          { label: '✓ I understand — play the counter', fn: () => switchToCounter() },
+        ]);
+      } else {
+        showButtons([
+          { label: '◀ Back', fn: () => { step--; drawStep(); } },
+          { label: '✓ Got it — learn another', fn: () => backToBrowse() },
+        ]);
+        if (mode === 'watch') feedbackEl.textContent = 'Traps to know: ' + opening.traps;
+      }
+    }
+
+    function startQuiz(): void {
+      quizActive = true;
+      feedbackEl.textContent = 'QUIZ: ' + (opening!.quizPrompt || 'Find the key move yourself!') + ' (hint: ' + (opening!.quizHint || '') + ')';
+      // let the user click their own move
+      board.onSquareClick = (sq) => {
+        if (!quizActive) return;
+        const pc = chess.get(sq as never);
+        if (pc && pc.color === chess.turn()) {
+          selectedSq = sq;
+          targets = new Set(chess.moves({ verbose: true, square: sq as never }).map(m => m.to));
+          renderBoard();
+        } else if (selectedSq && targets.has(sq)) {
+          const answer = selectedSq + sq;
+          const expected = opening!.counterMoves[opening!.quizPly];
+          const ok = answer === expected.from + expected.to;
+          feedbackEl.textContent = ok
+            ? '✓ Exactly! ' + (opening!.counterMoves[opening!.quizPly].comment)
+            : '✗ Not the main idea — expected ' + expected.san + '. ' + (opening!.quizHint || '');
+          quizActive = false;
+          if (ok) { step++; drawStep(); }
+          else drawStep();
+        } else {
+          selectedSq = null;
+          targets = new Set();
+        }
+      };
+      showButtons([
+        { label: 'Show me', fn: () => { step++; quizActive = false; drawStep(); } },
+      ]);
+    }
+
+    let selectedSq: string | null = null;
+    let targets: Set<string> = new Set();
+
+    function switchToCounter(): void {
+      mode = 'counter';
+      step = 0;
+      quizActive = false;
+      feedbackEl.textContent = '';
+      board.onSquareClick = null;
+      drawStep();
+    }
+
+    function backToBrowse(): void {
+      browseEl.style.display = 'flex';
+      playerEl.style.display = 'none';
+      statusEl.textContent = 'Pick an opening to learn it — then counter it yourself.';
+      board.onSquareClick = null;
+    }
+
+    opening = o;
+    mode = 'watch';
+    step = 0;
+    quizActive = false;
+    drawStep();
+  }
+
+  return () => { board.destroy(); };
+}
