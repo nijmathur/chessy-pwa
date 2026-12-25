@@ -1,44 +1,62 @@
 import { navigate } from '../main';
 import type { Difficulty } from '../engine/ai';
+import { dbAll } from '../storage/db';
+import { pickDue, type Card } from '../learning/srs';
 
+/**
+ * Start screen — three clearly-separated pillars, each explained in one line:
+ *   1. PLAY vs Computer (colour, difficulty, "Coach feedback" = former Tutor Mode)
+ *   2. TRAIN Daily (SRS loop: puzzles + your own past mistakes)
+ *   3. LEARN Chess (lessons, tactics, strategy drills, 18 openings & counters)
+ */
 export function startScreen(root: HTMLElement): () => void {
   let playerColor: 'w' | 'b' = 'w';
   let difficulty: Difficulty = 'Medium';
+  let coach = false;
 
   root.innerHTML = `
     <div class="start-screen">
       <div class="start-title">♛︎&nbsp;&nbsp;Chessy&nbsp;&nbsp;♛︎</div>
-      <div class="start-subtitle">Play chess against the computer</div>
+      <div class="start-subtitle">Learn, train and play chess — offline</div>
 
-      <div class="start-section-label">Play as:</div>
-      <div class="option-group" id="color-group">
-        <button class="option-btn selected" data-color="w"><span class="pc-w">♚︎</span> White</button>
-        <button class="option-btn" data-color="b"><span class="pc-b">♚︎</span> Black</button>
+      <!-- ── 1. PLAY ─────────────────────────────────────────────────────── -->
+      <div class="ux-card">
+        <div class="ux-card-head">▶ Play vs Computer</div>
+        <div class="start-section-label">Play as</div>
+        <div class="option-group" id="color-group">
+          <button class="option-btn selected" data-color="w"><span class="pc-w">♚︎</span> White</button>
+          <button class="option-btn" data-color="b"><span class="pc-b">♚︎</span> Black</button>
+        </div>
+        <div class="start-section-label">Difficulty</div>
+        <div class="option-group" id="diff-group">
+          <button class="option-btn" data-diff="Beginner">Beginner</button>
+          <button class="option-btn" data-diff="Easy">Easy</button>
+          <button class="option-btn selected" data-diff="Medium">Medium</button>
+          <button class="option-btn" data-diff="Hard">Hard</button>
+          <button class="option-btn" data-diff="Expert">Expert</button>
+        </div>
+        <label class="ux-check">
+          <input type="checkbox" id="coach-check">
+          <span><strong>Coach feedback</strong> — explains your moves and suggests better ones after each turn</span>
+        </label>
+        <button class="btn-primary ux-cta" id="start-btn">▶&nbsp; Start Game</button>
       </div>
 
-      <div class="start-section-label">Difficulty:</div>
-      <div class="option-group" id="diff-group">
-        <button class="option-btn" data-diff="Beginner">Beginner</button>
-        <button class="option-btn" data-diff="Easy">Easy</button>
-        <button class="option-btn selected" data-diff="Medium">Medium</button>
-        <button class="option-btn" data-diff="Hard">Hard</button>
-        <button class="option-btn" data-diff="Expert">Expert</button>
+      <!-- ── 2. TRAIN ────────────────────────────────────────────────────── -->
+      <div class="ux-card">
+        <div class="ux-card-head">🎯 Daily Training</div>
+        <div class="ux-card-sub" id="train-sub">5 minutes: puzzles, plus the mistakes you made in your own games.</div>
+        <button class="btn-primary ux-cta" id="daily-btn">Start Daily Training</button>
       </div>
 
-      <div class="start-actions">
-        <button class="btn-primary" id="start-btn">▶&nbsp; Start Game</button>
-        <button class="btn-secondary" id="daily-btn" style="background:#6A1B9A;color:#fff;">
-          💥&nbsp; Daily Training
-        </button>
-        <button class="btn-secondary" id="tutor-btn" style="background:#1565C0;color:#fff;">
-          🎓&nbsp; Tutor Mode
-        </button>
-        <button class="btn-secondary" id="learn-btn" style="background:#27AE60;color:#000;">
-          📚&nbsp; Learn Chess
-        </button>
+      <!-- ── 3. LEARN ────────────────────────────────────────────────────── -->
+      <div class="ux-card">
+        <div class="ux-card-head">📚 Learn Chess</div>
+        <div class="ux-card-sub">Rules, tactics, strategy drills and 18 openings — each with the counter and a quiz.</div>
+        <button class="btn-primary ux-cta" id="learn-btn" style="background:#27AE60;color:#000;">Open Learn Chess</button>
       </div>
 
-      <div id="ios-hint" style="display:none;margin-top:20px;font-size:11px;color:#888;text-align:center;max-width:260px;">
+      <div id="ios-hint" style="display:none;margin-top:16px;font-size:11px;color:#888;text-align:center;max-width:260px;">
         📱 Tip: Tap Share → "Add to Home Screen" to install Chessy and play offline!
       </div>
 
@@ -74,7 +92,21 @@ export function startScreen(root: HTMLElement): () => void {
     (root.querySelector('#ios-hint') as HTMLElement).style.display = 'block';
   }
 
-  // Color selection
+  // Live due count on the training card
+  void (async () => {
+    try {
+      const cards = await dbAll<Card>('cards');
+      const due = pickDue(cards, 99).length;
+      const sub = root.querySelector('#train-sub') as HTMLElement | null;
+      if (sub) {
+        sub.textContent = due > 0
+          ? `${due} review${due === 1 ? '' : 's'} due today, plus fresh puzzles. 5 minutes.`
+          : '5 minutes: fresh puzzles, plus the mistakes you made in your own games.';
+      }
+    } catch { /* no IndexedDB — keep default subtitle */ }
+  })();
+
+  // Colour selection
   root.querySelectorAll('[data-color]').forEach(btn => {
     btn.addEventListener('click', () => {
       root.querySelectorAll('[data-color]').forEach(b => b.classList.remove('selected'));
@@ -92,20 +124,25 @@ export function startScreen(root: HTMLElement): () => void {
     });
   });
 
+  // Coach feedback checkbox (former Tutor Mode)
+  root.querySelector('#coach-check')!.addEventListener('change', (e) => {
+    coach = (e.target as HTMLInputElement).checked;
+  });
+
   root.querySelector('#start-btn')!.addEventListener('click', () => {
-    navigate({ to: 'game', params: { playerColor, difficulty } });
-  });
-
-  root.querySelector('#tutor-btn')!.addEventListener('click', () => {
-    navigate({ to: 'tutor-strategy' });
-  });
-
-  root.querySelector('#learn-btn')!.addEventListener('click', () => {
-    navigate({ to: 'lessons' });
+    if (coach) {
+      navigate({ to: 'tutor', params: { playerColor } });
+    } else {
+      navigate({ to: 'game', params: { playerColor, difficulty } });
+    }
   });
 
   root.querySelector('#daily-btn')!.addEventListener('click', () => {
     navigate({ to: 'session' });
+  });
+
+  root.querySelector('#learn-btn')!.addEventListener('click', () => {
+    navigate({ to: 'lessons' });
   });
 
   // Privacy / terms dialog
@@ -114,5 +151,5 @@ export function startScreen(root: HTMLElement): () => void {
   root.querySelector('#privacy-close-btn')!.addEventListener('click', () => privacyDialog.close());
   privacyDialog.addEventListener('cancel', () => privacyDialog.close());
 
-  return () => {}; // no cleanup needed
+  return () => {};
 }

@@ -62,11 +62,16 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
         <div class="panel-btns">
           <button class="btn-secondary" id="review-btn" style="display:none">Review Game</button>
-          <button class="btn-secondary" id="copy-pgn-btn">Copy PGN</button>
-          <button class="btn-secondary" id="dl-pgn-btn">Download PGN</button>
           <button class="btn-secondary" id="new-game-btn">New Game</button>
           <button class="btn-secondary" id="menu-btn">Main Menu</button>
         </div>
+        <details class="pgn-details">
+          <summary>Export game (PGN)</summary>
+          <div class="panel-btns">
+            <button class="btn-secondary" id="copy-pgn-btn">Copy PGN</button>
+            <button class="btn-secondary" id="dl-pgn-btn">Download PGN</button>
+          </div>
+        </details>
       </aside>
     </div>
 

@@ -207,3 +207,23 @@ button:disabled { opacity: 0.4; cursor: default; }
 .session-feedback.correct { color: var(--accent); font-weight: 700; }
 .session-feedback.wrong { color: var(--danger); }
 .hidden { display: none; }
+
+/* ── Start screen pillars (UX reshuffle) ─────────────────────────────────── */
+.ux-card {
+  width: 100%; max-width: 340px; margin: 0 auto 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+  text-align: left;
+}
+.ux-card-head { font-size: 16px; font-weight: 700; }
+.ux-card-sub { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+.ux-check {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 12px; color: var(--text); cursor: pointer; line-height: 1.4;
+}
+.ux-check input { margin-top: 2px; }
+.ux-cta { width: 100%; margin-top: 2px; }
+.pgn-details { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.pgn-details summary { cursor: pointer; user-select: none; }
+.pgn-details .panel-btns { margin-top: 6px; }

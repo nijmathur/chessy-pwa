@@ -12,11 +12,11 @@ export function tutorStrategyScreen(root: HTMLElement): () => void {
 
   let html = `
     <div class="lessons-screen">
-      <div class="lessons-title">🎓 Tutor Mode</div>
+      <div class="lessons-title">🎓 Strategy Drills</div>
       <p class="start-subtitle" style="text-align:center;margin-bottom:4px;">
-        Choose a strategy to practise, or jump straight in.
+        The coach plays with you and explains every move. Pick a theme, or free play.
       </p>
-      <button class="lessons-back" id="ts-back-btn">← Back to Menu</button>
+      <button class="lessons-back" id="ts-back-btn">← Learn Chess</button>
 
       <div class="ts-free-row">
         <button class="btn-primary  ts-free-btn" data-color="w">▶&nbsp; Free Play (White)</button>
@@ -50,7 +50,7 @@ export function tutorStrategyScreen(root: HTMLElement): () => void {
   root.innerHTML = html;
 
   root.querySelector('#ts-back-btn')!.addEventListener('click', () => {
-    navigate({ to: 'start' });
+    navigate({ to: 'lessons' });
   });
 
   root.querySelectorAll('.ts-free-btn').forEach(btn => {

@@ -13,7 +13,7 @@ export function lessonsScreen(root: HTMLElement): () => void {
   let html = `
     <div class="lessons-screen">
       <div class="lessons-title">📚 Learn Chess</div>
-      <button class="lessons-back" id="back-btn">← Back to Menu</button>
+      <button class="lessons-back" id="back-btn">← Main Menu</button>
   `;
 
   for (const [category, indices] of categories) {
@@ -33,13 +33,21 @@ export function lessonsScreen(root: HTMLElement): () => void {
     html += `</div>`;
   }
 
-  // Openings & Counters — full track inside Learn Chess
+  // Openings & Counters + Strategy Drills — full tracks inside Learn Chess
   html += `<div class="lesson-category">Openings &amp; Counters</div>`;
   html += `<div class="lessons-grid">
         <button class="lesson-card" id="openings-card">
           <span class="lesson-card-icon">♚︎</span>
           <span class="lesson-card-title">18 Openings &amp; their Counters</span>
           <span class="lesson-card-kind">Watch → Play the counter</span>
+        </button>
+      </div>`;
+  html += `<div class="lesson-category">Strategy Drills</div>`;
+  html += `<div class="lessons-grid">
+        <button class="lesson-card" id="strategies-card">
+          <span class="lesson-card-icon">🎓</span>
+          <span class="lesson-card-title">15 Strategy Drills</span>
+          <span class="lesson-card-kind">Coach plays with you</span>
         </button>
       </div>`;
 
@@ -49,14 +57,17 @@ export function lessonsScreen(root: HTMLElement): () => void {
   root.querySelector('#openings-card')!.addEventListener('click', () => {
     navigate({ to: 'openings' });
   });
+  root.querySelector('#strategies-card')!.addEventListener('click', () => {
+    navigate({ to: 'tutor-strategy' });
+  });
 
   root.querySelector('#back-btn')!.addEventListener('click', () => {
     navigate({ to: 'start' });
   });
 
 
-  // (the openings card has its own handler — exclude it here)
-  root.querySelectorAll('.lesson-card:not(#openings-card)').forEach(card => {
+  // (openings / strategies cards have their own handlers — exclude them)
+  root.querySelectorAll('.lesson-card:not(#openings-card):not(#strategies-card)').forEach(card => {
     card.addEventListener('click', () => {
       const idx = parseInt((card as HTMLElement).dataset.index ?? '0', 10);
       navigate({ to: 'lesson', params: { lessonIndex: idx } });
