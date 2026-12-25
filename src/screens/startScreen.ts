@@ -27,6 +27,9 @@ export function startScreen(root: HTMLElement): () => void {
 
       <div class="start-actions">
         <button class="btn-primary" id="start-btn">▶&nbsp; Start Game</button>
+        <button class="btn-secondary" id="daily-btn" style="background:#6A1B9A;color:#fff;">
+          💥&nbsp; Daily Training
+        </button>
         <button class="btn-secondary" id="tutor-btn" style="background:#1565C0;color:#fff;">
           🎓&nbsp; Tutor Mode
         </button>
@@ -99,6 +102,10 @@ export function startScreen(root: HTMLElement): () => void {
 
   root.querySelector('#learn-btn')!.addEventListener('click', () => {
     navigate({ to: 'lessons' });
+  });
+
+  root.querySelector('#daily-btn')!.addEventListener('click', () => {
+    navigate({ to: 'session' });
   });
 
   // Privacy / terms dialog

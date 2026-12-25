@@ -170,3 +170,35 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .privacy-dialog p { margin: 8px 0; font-size: 13px; }
 .privacy-dialog .privacy-fine { color: var(--text-muted); font-size: 11px; }
+
+/* ── Review & Session screens ─────────────────────────────────────────────── */
+.review-screen, .session-screen {
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: 760px; margin: 0 auto; padding: 12px;
+}
+.review-title { font-size: 18px; font-weight: 700; }
+.review-status { color: var(--text-muted); font-size: 13px; }
+.review-accuracy { font-size: 15px; font-weight: 700; color: var(--accent); }
+.review-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; }
+.review-row {
+  padding: 2px 8px; border-radius: var(--radius-sm);
+  background: var(--surface); font-size: 13px; font-family: monospace;
+}
+.review-row[data-cls="inaccuracy"] { color: var(--warn); }
+.review-row[data-cls="mistake"]   { color: #FF8A65; }
+.review-row[data-cls="blunder"]   { color: var(--danger); font-weight: 700; }
+.moment-card {
+  background: var(--surface); border-radius: var(--radius);
+  padding: 10px 12px; margin: 6px 0; font-size: 13px; line-height: 1.5;
+}
+.moment-head { font-weight: 700; margin-bottom: 2px; }
+.moment-nag { color: var(--danger); }
+.moment-eval { color: var(--text-muted); font-size: 11px; margin-bottom: 4px; }
+.moment-why { margin: 2px 0; }
+.session-board-area { display: flex; justify-content: center; }
+.session-status { color: var(--text-muted); font-size: 13px; }
+.session-info { font-size: 14px; }
+.session-feedback { min-height: 40px; font-size: 14px; padding: 4px 0; }
+.session-feedback.correct { color: var(--accent); font-weight: 700; }
+.session-feedback.wrong { color: var(--danger); }
+.hidden { display: none; }

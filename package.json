@@ -8,7 +8,11 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "preview": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "copy-engine": "node scripts/copy-engine.cjs",
+    "prebuild": "node scripts/copy-engine.cjs",
+    "predev": "node scripts/copy-engine.cjs",
+    "smoke:engine": "node scripts/smoke-stockfish.cjs"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",
@@ -19,6 +23,7 @@
   },
   "dependencies": {
     "chess.js": "^1.4.0",
+    "stockfish": "^19.0.2",
     "vite-plugin-pwa": "^1.2.0"
   }
 }

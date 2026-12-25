@@ -188,6 +188,15 @@ describe('buildPgn', () => {
     expect(reloaded.isCheckmate()).toBe(true);
   });
 
+  it('embeds NAG annotations from move review', () => {
+    const pgn = buildPgn(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'], {
+      white: 'Player', black: 'AI (Medium)', result: '1-0',
+    }, { 2: '?!', 5: '??', 6: '' });
+    expect(pgn).toContain('2. Qh5?!');
+    expect(pgn).toContain('3. Bc4 Nf6??');
+    expect(pgn).toContain('Qxf7# 1-0');
+  });
+
   it('emits headers, numbered moves, and the result token', () => {
     const pgn = buildPgn(['e4', 'e5', 'Nf3'], {
       white: 'Player', black: 'AI (Hard)', result: '*',

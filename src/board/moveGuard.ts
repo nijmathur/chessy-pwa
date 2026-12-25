@@ -57,8 +57,9 @@ export interface PgnMeta {
 /**
  * Build a standards-compliant PGN string from a SAN move history.
  * moveHistory is one SAN token per ply; even indices are White's moves.
+ * nags optionally maps ply index → NAG symbol ('?!', '?', '??').
  */
-export function buildPgn(history: string[], meta: PgnMeta): string {
+export function buildPgn(history: string[], meta: PgnMeta, nags?: Record<number, string>): string {
   const d = meta.date ?? new Date();
   const dateStr =
     `${d.getFullYear()}.` +
@@ -77,7 +78,8 @@ export function buildPgn(history: string[], meta: PgnMeta): string {
   let body = '';
   for (let i = 0; i < history.length; i++) {
     if (i % 2 === 0) body += `${i / 2 + 1}. `;
-    body += history[i] + ' ';
+    const nag = nags?.[i] ?? '';
+    body += history[i] + (nag ? nag : '') + ' ';
   }
   body = body.trim();
   const line = meta.result === '*' ? body : `${body} ${meta.result}`.trim();

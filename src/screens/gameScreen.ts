@@ -4,6 +4,7 @@ import { ChessBoard, type BoardState } from '../board/ChessBoard';
 import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate, type PgnResult } from '../board/moveGuard';
 import { PIECE_GLYPHS } from '../board/glyphs';
 import { explainBetterMoveText } from '../engine/explain';
+import { archiveGame } from './reviewScreen';
 import type { Difficulty } from '../engine/ai';
 
 export interface GameParams {
@@ -50,6 +51,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
         <div class="move-history scroll-y" id="move-history"></div>
 
         <div class="panel-btns">
+          <button class="btn-secondary" id="review-btn" style="display:none">Review Game</button>
           <button class="btn-secondary" id="copy-pgn-btn">Copy PGN</button>
           <button class="btn-secondary" id="dl-pgn-btn">Download PGN</button>
           <button class="btn-secondary" id="new-game-btn">New Game</button>
@@ -96,6 +98,9 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   // While the promotion dialog is open the board must ignore clicks —
   // otherwise a second makePlayerMove can run concurrently and double-move.
   let promoOpen = false;
+  // FEN + UCI before each ply — the archive for post-game review
+  let fensBefore: string[] = [];
+  let uciHistory: string[] = [];
 
   const statusLbl   = root.querySelector('#status-lbl')!;
   const aiLbl       = root.querySelector('#ai-lbl')!;
@@ -265,6 +270,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
     // Snapshot board before move
     preMoveSnapshot = chess.fen();
+    fensBefore.push(preMoveSnapshot);
     playerLastUci = from + to + (promotion ?? '');
 
     // Clear previous suggestion
@@ -280,12 +286,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     lastMoveFrom = from;
     lastMoveTo   = to;
     moveHistory.push(result.san);
+    uciHistory.push(from + to + (promotion ?? ''));
     selected = null;
     targets  = new Set();
 
     over = chess.isGameOver();
     assertHistoryConsistent(moveHistory, chess, 'gameScreen/player');
-    updateStatus();
+    await archiveIfOver();
     updateMoveHistory();
     updateCaptured();
     render();
@@ -319,6 +326,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     // Belt and braces: only apply when it is actually the AI's turn.
     if (chess.turn() !== aiColor) { updateStatus(); return; }
 
+    fensBefore.push(chess.fen());
     const from = uciMove.slice(0, 2);
     const to   = uciMove.slice(2, 4);
     const promo = uciMove[4];
@@ -328,11 +336,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     lastMoveFrom = from;
     lastMoveTo   = to;
     moveHistory.push(result.san);
+    uciHistory.push(from + to + (uciMove[4] ?? ''));
     selected = null;
     targets  = new Set();
 
     over = chess.isGameOver();
     assertHistoryConsistent(moveHistory, chess, 'gameScreen/ai');
+    void archiveIfOver();
     updateStatus();
     updateMoveHistory();
     updateCaptured();
@@ -409,6 +419,18 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     }
   });
 
+  // Archive finished games for post-game review (teachable moments)
+  async function archiveIfOver(): Promise<void> {
+    if (!over) return;
+    const result: PgnResult = chess.isCheckmate()
+      ? (chess.turn() === 'w' ? '0-1' : '1-0')
+      : chess.isDraw() ? '1/2-1/2' : '*';
+    await archiveGame(
+      fensBefore, uciHistory, moveHistory, playerColor, difficulty, result,
+    );
+    (root.querySelector('#review-btn') as HTMLElement).style.display = 'block';
+  }
+
   // Board click handler
   board.onSquareClick = (sq: string) => {
     if (over || thinking || promoOpen || chess.turn() !== playerColor) return;
@@ -442,11 +464,14 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
     thinking = false;
     over = false;
     moveHistory = [];
+    fensBefore = [];
+    uciHistory = [];
     annotations = {};
     showingBetter = false;
     // Safeguard: invalidate any in-flight AI response from the old game
     aiGate.invalidate();
     promoOpen = false;
+    (root.querySelector('#review-btn') as HTMLElement).style.display = 'none';
     feedbackPanel.style.display = 'none';
     evalWorker?.terminate();
     evalWorker = null;
@@ -466,6 +491,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
 
   root.querySelector('#menu-btn')!.addEventListener('click', () => {
     navigate({ to: 'start' });
+  });
+
+  // Review button → navigates to the archived game's review screen
+  root.querySelector('#review-btn')!.addEventListener('click', async () => {
+    const games = await (await import('../storage/db')).dbAll<any>('games');
+    const latest = games.sort((a, b) => b.date - a.date)[0];
+    if (latest) navigate({ to: 'review', params: { gameId: latest.id } as import('./reviewScreen').ReviewParams });
   });
 
   // Initial render

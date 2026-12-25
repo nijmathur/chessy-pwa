@@ -6,12 +6,14 @@ import { lessonsScreen } from './screens/lessonsScreen';
 import { lessonScreen, type LessonParams } from './screens/lessonScreen';
 import { tutorScreen, type TutorParams } from './screens/tutorScreen';
 import { tutorStrategyScreen } from './screens/tutorStrategyScreen';
+import { reviewScreen } from './screens/reviewScreen';
+import { sessionScreen } from './screens/sessionScreen';
 
-export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy';
+export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session';
 
 export interface NavEvent {
   to: ScreenName;
-  params?: GameParams | LessonParams | TutorParams;
+  params?: GameParams | LessonParams | TutorParams | import('./screens/reviewScreen').ReviewParams;
 }
 
 export type HistoryMode = 'push' | 'replace' | 'none';
@@ -43,6 +45,12 @@ export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void
       break;
     case 'tutor-strategy':
       currentCleanup = tutorStrategyScreen(root);
+      break;
+    case 'review':
+      currentCleanup = reviewScreen(root, evt.params as import('./screens/reviewScreen').ReviewParams);
+      break;
+    case 'session':
+      currentCleanup = sessionScreen(root);
       break;
   }
 

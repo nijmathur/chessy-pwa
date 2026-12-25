@@ -1,0 +1,172 @@
+import { Chess } from 'chess.js';
+import { navigate } from '../main';
+import { ChessBoard } from '../board/ChessBoard';
+import { applyMove } from '../board/moveGuard';
+import { dbAll, dbPut } from '../storage/db';
+import { newCard, grade, pickDue, isDue, type Card } from '../learning/srs';
+import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
+
+/**
+ * Daily session — the habit loop:
+ *   due cards (blunders + puzzles) → new puzzle if none due.
+ * All state local (IndexedDB); nothing leaves the device.
+ */
+
+export function sessionScreen(root: HTMLElement): () => void {
+  root.innerHTML = `
+    <div class="session-screen">
+      <div class="review-title">Daily Training</div>
+      <div class="session-status" id="ses-status"></div>
+      <div class="session-board-area" id="ses-board-area">
+        <canvas id="ses-canvas"></canvas>
+      </div>
+      <div class="session-info" id="ses-info"></div>
+      <div class="session-feedback" id="ses-feedback"></div>
+      <div class="panel-btns">
+        <button class="btn-secondary" id="ses-menu-btn">Main Menu</button>
+      </div>
+    </div>
+  `;
+
+  const canvas = root.querySelector('#ses-canvas') as HTMLCanvasElement;
+  const board = new ChessBoard(canvas);
+  const boardArea = root.querySelector('#ses-board-area') as HTMLElement;
+  const statusEl = root.querySelector('#ses-status')!;
+  const infoEl = root.querySelector('#ses-info') as HTMLElement;
+  const feedbackEl = root.querySelector('#ses-feedback') as HTMLElement;
+
+  interface CardWithPuzzle extends Card { fen: string; answer: string; teaching?: string }
+  let cards: CardWithPuzzle[] = [];
+  let current: { card: CardWithPuzzle | null; puzzle: Puzzle } | null = null;
+  let selected: string | null = null;
+  let targets = new Set<string>();
+  let solved = false;
+  let killed = false;
+  let done = 0;
+
+  (async () => {
+    cards = await dbAll<CardWithPuzzle>('cards');
+    await next();
+  })();
+
+  root.querySelector('#ses-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
+
+  async function next(): Promise<void> {
+    if (killed) return;
+    solved = false;
+    selected = null;
+    targets = new Set();
+    feedbackEl.textContent = '';
+
+    const due = pickDue(cards, 1, Date.now()) as CardWithPuzzle[];
+    if (due.length > 0) {
+      current = { card: due[0], puzzle: cardToPuzzle(due[0]) };
+      statusEl.textContent = `Review card (${done} done today)`;
+    } else {
+      // fresh puzzle — prefer one without a mastered card yet
+      const mastered = new Set(cards.map(c => c.id));
+      const pool = PUZZLES.filter(p => !mastered.has('puzzle:' + p.id));
+      if (pool.length === 0) {
+        statusEl.textContent = 'All done for today — every card is scheduled. Come back tomorrow!';
+        boardArea.style.display = 'none';
+        infoEl.textContent = '';
+        return;
+      }
+      const puzzle = pool[Math.floor(Math.random() * pool.length)];
+      current = { card: null, puzzle };
+      statusEl.textContent = `New puzzle (${done} done today)`;
+    }
+    await renderPuzzle();
+  }
+
+  function cardToPuzzle(card: CardWithPuzzle): Puzzle {
+    return {
+      id: card.id, band: 2, theme: 'hanging',
+      fen: card.fen, answer: card.answer,
+      teaching: card.teaching ?? 'Spot the best move — this is your own past mistake.',
+    };
+  }
+
+  async function renderPuzzle(): Promise<void> {
+    if (!current) return;
+    boardArea.style.display = 'block';
+    const fen = current.puzzle.fen;
+    const c = new Chess(fen);
+    infoEl.innerHTML = `<strong>${current.card ? 'Blunder Gym' : themeLabel(current.puzzle.theme)}</strong> — ${current.puzzle.teaching}`;
+    board.render({
+      fen, playerColor: c.turn() === 'w' ? 'w' : 'b',
+      selectedSquare: null, targetSquares: new Set(),
+      lastMoveFrom: null, lastMoveTo: null, suggestedFrom: null, suggestedTo: null,
+    });
+
+    board.onSquareClick = (sq) => {
+      if (solved || !current) return;
+      const chess = new Chess(fen);
+      if (targets.has(sq) && selected) {
+        const played = applyMove(chess, { from: selected, to: sq });
+        if (played) {
+          const correct = (selected + sq) === current.puzzle.answer
+            || (selected + sq) === current.puzzle.answer.slice(0, 4);
+          board.render({
+            fen: chess.fen(), playerColor: chess.turn() === 'w' ? 'w' : 'b',
+            selectedSquare: null, targetSquares: new Set(),
+            lastMoveFrom: selected, lastMoveTo: sq, suggestedFrom: null, suggestedTo: null,
+          });
+          solved = true;
+          void handleAnswer(correct);
+          return;
+        }
+      }
+      const piece = chess.get(sq as never);
+      if (piece && piece.color === chess.turn()) {
+        selected = sq;
+        targets = new Set(chess.moves({ verbose: true, square: sq as never }).map(m => m.to));
+        board.render({
+          fen, playerColor: chess.turn() === 'w' ? 'w' : 'b',
+          selectedSquare: selected, targetSquares: targets,
+          lastMoveFrom: null, lastMoveTo: null, suggestedFrom: null, suggestedTo: null,
+        });
+      } else {
+        selected = null;
+        targets = new Set();
+      }
+    };
+  }
+
+  async function handleAnswer(correct: boolean): Promise<void> {
+    if (!current) return;
+    done++;
+    if (correct) {
+      feedbackEl.textContent = '✓ Correct!';
+      feedbackEl.className = 'session-feedback correct';
+    } else {
+      feedbackEl.textContent = `✗ Not quite — the answer is ${current.puzzle.answer.slice(0, 2)}→${current.puzzle.answer.slice(2, 4)}. ${current.puzzle.teaching}`;
+      feedbackEl.className = 'session-feedback wrong';
+    }
+
+    if (current.card) {
+      const updated = grade(current.card, correct);
+      await dbPut('cards', updated);
+    } else {
+      // start tracking this puzzle as a card
+      await dbPut('cards', grade(newCard('puzzle:' + current.puzzle.id, 'puzzle'), correct));
+    }
+
+    setTimeout(async () => {
+      if (killed) return;
+      cards = await dbAll<CardWithPuzzle>('cards');
+      await next();
+    }, correct ? 900 : 2200);
+  }
+
+  return () => { killed = true; board.destroy(); };
+}
+
+function themeLabel(theme: Puzzle['theme']): string {
+  return {
+    hanging: 'Hanging pieces', mate1: 'Mate in 1', fork: 'Fork',
+    pin: 'Pin', skewer: 'Skewer', discovered: 'Discovered attack', endgame: 'Endgame',
+  }[theme];
+}
+
+export { isDue };

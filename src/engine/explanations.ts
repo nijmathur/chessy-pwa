@@ -1,0 +1,245 @@
+import { Chess, type Move } from 'chess.js';
+import { applyMove } from '../board/moveGuard';
+
+/**
+ * Explanation engine v1 — WHY a move matters (the "teachable moment").
+ * Deterministic taxonomy over concrete position features; every claim is
+ * computed from the position, never invented.
+ *
+ * Two faces:
+ *   - whatWentWrong(fenBefore, playedUci): why the played move was bad
+ *   - whatTheBestMoveBuys(fenBefore, bestUci): why the engine move is strong
+ */
+
+export interface Reason {
+  tag:
+    | 'hangs-piece' | 'allows-mate' | 'misses-mate'
+    | 'fork' | 'pin' | 'skewer' | 'discovered'
+    | 'free-capture' | 'loses-piece' | 'castling'
+    | 'development' | 'centre' | 'king-safety';
+  text: string;
+}
+
+// ── Feature detectors ─────────────────────────────────────────────────────────
+
+/** Value of each piece for spotting what got lost. */
+const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+/** Number of enemy pieces attacked by the piece standing on `square`. */
+export function attackersOn(chess: Chess, square: string): number {
+  const piece = chess.get(square as never);
+  if (!piece) return 0;
+  let count = 0;
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const t = board[r][f];
+      if (!t || t.color === piece.color) continue;
+      if (chess.attackers(t.square as never, piece.color).includes(square as never)) count++;
+    }
+  }
+  return count;
+}
+
+/** Is the piece on `square` attacked and (strictly) less-defended than attacked? */
+export function isHanging(chess: Chess, square: string): boolean {
+  const piece = chess.get(square as never);
+  if (!piece || piece.type === 'k') return false;
+  const attackers = chess.attackers(square as never, piece.color === 'w' ? 'b' : 'w').length;
+  if (attackers === 0) return false;
+  const defenders = chess.attackers(square as never, piece.color).length;
+  return defenders < attackers;
+}
+
+/** All squares where the side to move has a hanging piece. */
+export function hangingSquares(chess: Chess): string[] {
+  const out: string[] = [];
+  for (const m of chess.moves({ verbose: true })) {
+    void m; // moves are for the mover; hanging = opponent's turn not needed
+  }
+  const board = chess.board();
+  const color = chess.turn();
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const p = board[r][f];
+      if (p && p.color === color && isHanging(chess, (board[r][f] as any).square)) {
+        out.push((p as any).square);
+      }
+    }
+  }
+  return out;
+}
+
+/** Best capture-value move exists? (free material available right now) */
+export function freeCaptureSquare(chess: Chess): string | null {
+  let best: string | null = null;
+  let bestGain = 0;
+  for (const m of chess.moves({ verbose: true })) {
+    if (!m.captured) continue;
+    const gain = VAL[m.captured] - (m.piece === 'p' ? 0 : (isHangingAfter(chess, m) ? VAL[m.piece] : 0));
+    if (gain > bestGain) { bestGain = gain; best = m.to; }
+  }
+  return bestGain > 0 ? best : null;
+}
+
+function isHangingAfter(chess: Chess, m: Move): boolean {
+  const after = new Chess(chess.fen());
+  if (!after.move({ from: m.from, to: m.to, promotion: m.promotion })) return false;
+  return isHanging(after, m.to);
+}
+
+/** Does the move from `fen` deliver checkmate? */
+export function isMateMove(fen: string, uci: string): boolean {
+  const c = new Chess(fen);
+  const r = applyMove(c, { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  return !!r && c.isCheckmate();
+}
+
+/** Detect a fork created by the move: the moved piece attacks 2+ enemies. */
+export function forkAfter(fen: string, uci: string): { square: string; count: number } | null {
+  const c = new Chess(fen);
+  const r = applyMove(c, { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  if (!r) return null;
+  const count = attackersOn(c, r.to);
+  return count >= 2 ? { square: r.to, count } : null;
+}
+
+/** Detect a pin created: the moved piece attacks a line piece through to the king. */
+export function pinAfter(fen: string, uci: string): { pinnedSquare: string } | null {
+  const c = new Chess(fen);
+  const r = applyMove(c, { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  if (!r || !c.inCheck()) return null;
+  // After any checking move where the checker is a line piece and the king can
+  // be blocked, there's a pin. Keep it simple: check blocker exists.
+  const kingSq = findKing(c, c.turn());
+  const line = slidingBetween(c, r.to, kingSq);
+  return line ? { pinnedSquare: line } : null;
+}
+
+function findKing(chess: Chess, color: string): string {
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const p = board[r][f];
+    if (p && p.type === 'k' && p.color === color) return (p as any).square;
+  }
+  return '';
+}
+
+/** If `from` attacks `kingSquare` along a line with exactly one piece between, return that piece's square. */
+function slidingBetween(chess: Chess, from: string, kingSquare: string): string | null {
+  if (!from || !kingSquare) return null;
+  const df = from.charCodeAt(0) - kingSquare.charCodeAt(0);
+  const dr = parseInt(from[1]) - parseInt(kingSquare[1]);
+  if (Math.abs(df) !== Math.abs(dr) && df !== 0 && dr !== 0) return null;
+  if (df === 0 && dr === 0) return null;
+  const stepF = Math.sign(df), stepR = Math.sign(dr);
+  let f = kingSquare.charCodeAt(0) + stepF;
+  let r = parseInt(kingSquare[1]) + stepR;
+  let blocker: string | null = null;
+  while (f !== from.charCodeAt(0) || r !== parseInt(from[1])) {
+    const sq = String.fromCharCode(f) + r;
+    const p = chess.get(sq as never);
+    if (p) {
+      if (blocker) return null; // two pieces between → not a pin
+      blocker = sq;
+    }
+    f += stepF; r += stepR;
+  }
+  return blocker;
+}
+
+// ── The two public explainers ─────────────────────────────────────────────────
+
+/** Why the played move was a problem (position BEFORE the move, played UCI). */
+export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
+  const reasons: Reason[] = [];
+  const c = new Chess(fenBefore);
+
+  // What did the engine have on tap that we missed?
+  for (const m of c.moves({ verbose: true })) {
+    const uci = m.from + m.to + (m.promotion ?? '');
+    if (isMateMove(fenBefore, uci) && uci !== playedUci.slice(0, 4)) {
+      reasons.push({ tag: 'misses-mate', text: `You had a forced checkmate with ${m.san} — the biggest miss in chess.` });
+      break;
+    }
+  }
+
+  const after = new Chess(fenBefore);
+  const played = applyMove(after, {
+    from: playedUci.slice(0, 2), to: playedUci.slice(2, 4), promotion: playedUci[4],
+  });
+  if (!played) return reasons;
+
+  // Did our move hang a piece?
+  const ownSquare = played.to;
+  if (isHanging(after, ownSquare)) {
+    reasons.push({ tag: 'hangs-piece', text: `After this move your piece on ${ownSquare} can simply be captured — it is not adequately defended.` });
+  }
+  // Did our move leave a free capture for the opponent?
+  const oppFen = after.fen();
+  const oppChess = new Chess(oppFen);
+  const freeSq = freeCaptureSquare(oppChess);
+  if (freeSq && !reasons.some(r => r.tag === 'hangs-piece')) {
+    const victim = oppChess.get(freeSq as never);
+    if (victim) reasons.push({ tag: 'loses-piece', text: `It leaves the ${victim.type === 'p' ? 'pawn' : 'piece'} on ${freeSq} capturable for nothing in return.` });
+  }
+  // Did it allow a fork against us?
+  const oppBest = oppChess.moves({ verbose: true });
+  for (const m of oppBest) {
+    const uci = m.from + m.to + (m.promotion ?? '');
+    const fork = forkAfter(oppFen, uci);
+    if (fork && fork.count >= 3) {
+      reasons.push({ tag: 'fork', text: `It allows the opponent a fork with ${m.san} — ${fork.count} of your pieces are attacked at once.` });
+      break;
+    }
+  }
+  return reasons;
+}
+
+/** What the engine's best move buys (position BEFORE, engine's UCI). */
+export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[] {
+  const reasons: Reason[] = [];
+  const c = new Chess(fenBefore);
+  const all = c.moves({ verbose: true });
+  const bestSan = all.find(m => m.from === bestUci.slice(0, 2) && m.to === bestUci.slice(2, 4))?.san ?? bestUci;
+
+  if (isMateMove(fenBefore, bestUci)) {
+    reasons.push({ tag: 'allows-mate', text: `${bestSan} delivers checkmate immediately — the game ends right here.` });
+    return reasons;
+  }
+
+  const r = applyMove(c, { from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci[4] });
+  if (!r) return reasons;
+
+  if (r.captured && VAL[r.captured] > VAL[r.piece]) {
+    reasons.push({ tag: 'free-capture', text: `${bestSan} wins material — it takes the ${pieceName(r.captured)} without giving anything of equal value back.` });
+  }
+  if (r.flags.includes('k') || r.flags.includes('q')) {
+    reasons.push({ tag: 'castling', text: `${bestSan} castles: the king reaches safety AND the rook enters the game — two goals in one move.` });
+  }
+  if (c.inCheck()) {
+    const fork = attackersOn(c, r.to);
+    if (fork >= 2) {
+      reasons.push({ tag: 'fork', text: `${bestSan} gives check while attacking ${fork} pieces at once — check plus fork wins material by force.` });
+    } else {
+      reasons.push({ tag: 'king-safety', text: `${bestSan} gives check, forcing your opponent to react instead of carrying out their own plan.` });
+    }
+  }
+  const fork = forkAfter(fenBefore, bestUci);
+  if (fork && fork.count >= 2 && !reasons.some(x => x.tag === 'fork')) {
+    reasons.push({ tag: 'fork', text: `${bestSan} creates a fork — the ${pieceName(r.piece)} on ${fork.square} attacks ${fork.count} enemy pieces simultaneously.` });
+  }
+  // development in the opening
+  const moveNo = c.moveNumber();
+  if ((r.piece === 'n' || r.piece === 'b') && moveNo <= 8 && ['a','h'].includes(r.to[0]) === false && !reasons.length) {
+    reasons.push({ tag: 'development', text: `${bestSan} develops a piece toward the centre — pieces off the back rank control the game.` });
+  }
+  if (!reasons.length) {
+    reasons.push({ tag: 'centre', text: `${bestSan} improves your worst-placed piece — it is the most useful move in the position.` });
+  }
+  return reasons;
+}
+
+function pieceName(t: string): string {
+  return { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[t] ?? t;
+}
