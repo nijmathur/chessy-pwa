@@ -304,3 +304,31 @@ in — enforced automatically:
   remove an already-published personal e-mail is a separate,
   deliberate operation (`git filter-repo` + force-push) that needs its
   own explicit approval because it invalidates existing clones.
+
+---
+
+## Status snapshot (updated after implementation run)
+
+**Done and verified in-browser:**
+- Pass: Stockfish 19 Lite WASM bundled offline (1.8MB, single-threaded),
+  win%-based move classification (Lichess semantics), review screen with
+  accuracy + teachable moments + annotated PGN, games archived on finish
+- Play vs Stockfish (UCI_Elo 800-2100 by difficulty) — alongside the
+  instant custom engine; coach-feedback (former Tutor Mode) in the play flow
+- Daily Training: SRS (interval ladder, ease), 25 validated puzzles,
+  placement test (L1-L3), Blunder Gym cards from review, deliberate
+  "Next puzzle" pacing with answer reveal, stale-card sanitizer
+- Learn Chess: lessons, 18 author-authored openings with counters + quiz,
+  15 strategy drills; openings/watch/counter flow
+- Progress screen: puzzle mastery, SRS load, game-review accuracy history
+- Discipline mode (threat-tagging), board themes, sounds, keyboard play,
+  privacy promise + terms, erase-all-data control, repo hygiene CI,
+  build-stamp diagnostics
+
+**Still open (next up):**
+- Puzzle library still small (25) — themed packs per step
+- Explanation engine v2 is partial (positional/pawn-structure reasons)
+- SVG piece sets (glyph-font fallback still used)
+- Playwright/offline smoke test in CI; iOS device pass on the PWA
+- Endgame track is thin (2 endgame puzzles + 15 strategy drills)
+- Opening repertoire trainer (drill your chosen lines) — not started
