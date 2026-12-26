@@ -3,6 +3,7 @@ import { navigate } from '../main';
 import { ChessBoard, type BoardState } from '../board/ChessBoard';
 import { applyMove, buildPgn, downloadPgn, assertHistoryConsistent, ResponseGate, type PgnResult } from '../board/moveGuard';
 import { PIECE_GLYPHS } from '../board/glyphs';
+import { checkHint } from '../board/checkHint';
 import { explainBetterMoveText } from '../engine/explain';
 import { archiveGame } from './reviewScreen';
 import { playMove, playCapture, playCheck, playGameEnd } from '../board/sound';
@@ -174,9 +175,20 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       statusLbl.textContent = 'AI is thinking…';
       return;
     }
-    statusLbl.textContent = chess.turn() === playerColor ? 'Your turn' : "AI's turn";
-    if (chess.inCheck() && chess.turn() === playerColor) {
-      statusLbl.textContent = '⚠️ You are in check!';
+    if (chess.turn() === playerColor) {
+      const hint = checkHint(chess);
+      if (hint) {
+        statusLbl.textContent = `⚠️ Check — ${hint.text}`;
+        if (hint.from && hint.to) {
+          // highlight the only way out (e.g. the en passant capture)
+          suggestedFrom = hint.from;
+          suggestedTo = hint.to;
+        }
+      } else {
+        statusLbl.textContent = 'Your turn';
+      }
+    } else {
+      statusLbl.textContent = chess.inCheck() ? "AI's turn — AI is in check" : "AI's turn";
     }
   }
 
