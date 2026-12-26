@@ -278,16 +278,16 @@ recommended practice.
 ### Phase 3 — Depth to 1500 (6–10 weeks)
 - [x] T4 calculation training: 🧮 Calculation sprint (5 band-2/3
       puzzles, 60 s each) + Discipline mode (threat-tagging ritual).
-- [~] T5 endgame track: 7 endgame puzzles in a dedicated step
-      (cut-off, opposition, pawn race, rook-to-7th, rook behind pawn)
-      — usable, still modest.
+- [x] T5 endgame track: 8 endgame puzzles in a dedicated step
+      (cut-off, king approach, pawn race, rook-to-7th, rook behind pawn,
+      promotion) — usable, still modest.
 - [x] T6 opening-ideas track: 18 openings + counters + memory drill,
       repertoire stars (★ My repertoire), and 2 annotated model games
       (The Opera Game, Legal's Mate) as a stepper.
 - [x] Explanation engine v2 (positional) + FSRS-style scheduler.
-- [~] Progress dashboard: puzzle rating, per-theme accuracy table,
-      recent reviews, JSON export + print/PDF. *(Rating trajectory graph
-      and blunder-type heatmap not built.)*
+- [x] Progress dashboard: puzzle rating, rating-trajectory chart,
+      per-theme accuracy table, blunder-type heatmap (from review
+      momentTags), recent reviews, JSON export + print/PDF.
 - *Acceptance*: curriculum covers L0→L4 with gates calibrated so
   completing T4–T6 corresponds to ~1400–1500 play.
 
