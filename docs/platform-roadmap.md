@@ -307,28 +307,30 @@ in — enforced automatically:
 
 ---
 
-## Status snapshot (updated after implementation run)
+## Status snapshot (updated after the final implementation pass)
 
-**Done and verified in-browser:**
-- Pass: Stockfish 19 Lite WASM bundled offline (1.8MB, single-threaded),
-  win%-based move classification (Lichess semantics), review screen with
-  accuracy + teachable moments + annotated PGN, games archived on finish
-- Play vs Stockfish (UCI_Elo 800-2100 by difficulty) — alongside the
-  instant custom engine; coach-feedback (former Tutor Mode) in the play flow
-- Daily Training: SRS (interval ladder, ease), 25 validated puzzles,
-  placement test (L1-L3), Blunder Gym cards from review, deliberate
-  "Next puzzle" pacing with answer reveal, stale-card sanitizer
-- Learn Chess: lessons, 18 author-authored openings with counters + quiz,
-  15 strategy drills; openings/watch/counter flow
-- Progress screen: puzzle mastery, SRS load, game-review accuracy history
-- Discipline mode (threat-tagging), board themes, sounds, keyboard play,
-  privacy promise + terms, erase-all-data control, repo hygiene CI,
-  build-stamp diagnostics
+**Done and verified:**
+- Offline Stockfish 19 Lite WASM; win%-based classification (Lichess
+  semantics); review screen (accuracy, teachable moments, annotated PGN);
+  games archived; Play vs Stockfish (UCI_Elo 800-2100)
+- Daily Training: SRS, 33 validated puzzles (theme-checked), placement
+  test (L1-L3), Blunder Gym, deliberate Next-puzzle pacing, stale-card
+  sanitizer, due-count + progress labels
+- Learn Chess: lessons, 18 openings with counters + quiz + memory drill
+  ("Practice the line"), 15 strategy drills
+- Progress dashboard, review summaries persisted, explanation engine v2
+  (material, mate, fork/pin/skewer/discovered, king safety, saving an
+  attacked piece, attacking the queen, open file, centralisation, space)
+- Display settings: 3 board themes + Classic glyph / Vector piece sets
+  (canvas paths, no font dependency); sounds; keyboard play
+- Discipline mode (threat-tagging), erase-all-data control, privacy
+  promise + terms, repo hygiene CI, build-stamp diagnostics
+- Playwright offline E2E in CI (preload → offline → reload → play vs
+  AI offline); service worker precaches the wasm engine
 
-**Still open (next up):**
-- Puzzle library still small (25) — themed packs per step
-- Explanation engine v2 is partial (positional/pawn-structure reasons)
-- SVG piece sets (glyph-font fallback still used)
-- Playwright/offline smoke test in CI; iOS device pass on the PWA
-- Endgame track is thin (2 endgame puzzles + 15 strategy drills)
-- Opening repertoire trainer (drill your chosen lines) — not started
+**Still open (genuine backlog):**
+- Puzzle library: 33 is workable but thin for daily play — grow by theme
+- Endgame track: 5 endgame puzzles + drills — needs a dedicated set
+- Explanation engine: root-cause detection of missed tactics can go deeper
+- iOS device pass on the PWA (needs real hardware)
+- Opening repertoire: "my repertoire" personal selection + spaced review
