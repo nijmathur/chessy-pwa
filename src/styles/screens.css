@@ -579,3 +579,25 @@
   white-space: normal;
   line-height: 1.4;
 }
+
+/* ── Phone layout: side-panel children size by content ────────────────────────
+   The desktop side panels are height:100dvh flex columns where .move-history,
+   .tutor-message-area and .lesson-desc use flex:1 to fill the leftover height.
+   On phones the panels switch to height:auto, so flex:1 (basis 0) collapses
+   them — the notation box and the coach's message got clipped ("squished").
+   On phones every direct child of the side panels sizes by its content.       */
+@media (max-width: 640px), (orientation: portrait) {
+  .side-panel > *,
+  .lesson-side > * {
+    flex: 0 0 auto;
+  }
+
+  .side-panel .move-history {
+    min-height: 48px;
+    max-height: min(26vh, 160px);
+  }
+
+  .side-panel .tutor-message-area {
+    overflow-y: visible;
+  }
+}
