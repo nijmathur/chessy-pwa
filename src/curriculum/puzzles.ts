@@ -215,6 +215,38 @@ export const PUZZLES: Puzzle[] = [
     fen: '6k1/5ppp/8/8/8/8/8/2R3K1 w - - 0 1',
     answer: 'c1c7', teaching: 'Rooks belong on the seventh rank — from c7 the rook attacks both f7 and g7.',
   },
+  // ── Added set 4: corner mate, ladder mate, bishop fork, pawn fork,
+  //    file skewer, king opposition ──────────────────────────────────────────
+  {
+    id: 'm1-corner-queen', band: 1, theme: 'mate1',
+    fen: '6k1/8/6K1/8/8/8/1Q6/8 w - - 0 1',
+    answer: 'b2g7', teaching: 'Queen next to the king, protected by your king: the classic corner mate in one.',
+  },
+  {
+    id: 'm1-ladder-two-rooks', band: 1, theme: 'mate1',
+    fen: '7k/R7/8/8/8/8/8/1R5K w - - 0 1',
+    answer: 'b1b8', teaching: 'Ladder mate: one rook covers the seventh rank, the other delivers mate on the eighth.',
+  },
+  {
+    id: 'f-bishop-fork-king-rook', band: 2, theme: 'fork',
+    fen: '4k3/8/r7/8/2B5/8/8/4K3 w - - 0 1',
+    answer: 'c4b5', teaching: 'Bb5+ checks the king and hits the rook on a6 — the bishop forks both at once.',
+  },
+  {
+    id: 'f-pawn-fork-king-queen', band: 2, theme: 'fork',
+    fen: '8/8/4k1q1/8/5P2/8/8/7K w - - 0 1',
+    answer: 'f4f5', teaching: 'A pawn check can fork too: f5+ hits the king on e6 and the queen on g6.',
+  },
+  {
+    id: 's-rook-file-skewer', band: 2, theme: 'skewer',
+    fen: '3r4/8/3k4/8/8/8/8/R3K3 w - - 0 1',
+    answer: 'a1d1', teaching: 'Check along the file: when the king steps aside, the rook behind it is hanging — a skewer.',
+  },
+  {
+    id: 'e-promote', band: 3, theme: 'endgame',
+    fen: '6k1/1P6/8/8/8/8/8/6K1 w - - 0 1',
+    answer: 'b7b8q', teaching: 'Push the pawn to the eighth rank and promote — a new queen decides the endgame.',
+  },
   {
     id: 'e-rook-behind-pawn', band: 3, theme: 'endgame',
     fen: 'R7/5k2/8/8/8/8/1p4K1/8 w - - 0 1',

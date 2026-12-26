@@ -411,6 +411,12 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       const rp = await dbGet<{ rating?: number; games?: number }>('profile', 'rating');
       const rating = updateRating(rp?.rating ?? 1000, puzzleRating(current.puzzle.band), correct);
       await dbPut('profile', { key: 'rating', rating, games: (rp?.games ?? 0) + 1 });
+      // trajectory for the Progress chart (last 300 answers)
+      const hist = (await dbGet<{ key: string; points: { t: number; r: number }[] }>('profile', 'ratingHistory'))
+        ?? { key: 'ratingHistory', points: [] };
+      hist.points.push({ t: Date.now(), r: rating });
+      if (hist.points.length > 300) hist.points = hist.points.slice(-300);
+      await dbPut('profile', hist);
     } catch { /* a nicety, never blocks the flow */ }
     try {
       const ts = (await dbGet<Record<string, any>>('profile', 'themeStats')) ?? { key: 'themeStats' };

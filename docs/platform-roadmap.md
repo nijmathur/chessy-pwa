@@ -242,8 +242,10 @@ recommended practice.
       device pass still open.)*
 - [x] Engine offline delivery: wasm precached by the service worker
       (1.8MB) — superseded the separate "pack download" plan.
-- [ ] Win%-curve classification sanity-checked against Lichess on 10
-      famous games. *(Curve behaviour unit-tested; Lichess comparison open.)*
+- [x] Win%-curve classification sanity-checked against Lichess on 10
+      famous games (10 Morphy games, scripts/lichess-compare.mts against
+      the lichess cloud-eval API: 270 cloud hits, 266 comparable plies,
+      0 formula mismatches, 0 label mismatches — avg accuracy 88.0%).
 
 ### Phase 1 — Analysis & teachable moments (2–4 weeks)
 - [x] Game review screen: move list + eval bar + per-move classification
@@ -347,6 +349,8 @@ in — enforced automatically:
 **Still open (what is genuinely left, mirrors the unchecked boxes):**
 - Real-device pass: iOS Safari / Android Chrome (needs a phone) —
   including the installed-PWA check on iOS
-- Win%-curve classification compared against Lichess on 10 famous games
-- Rating trajectory graph + blunder-type heatmap on Progress
-- Deeper explanation root-cause for missed tactics; more puzzles (38 now)
+- Deeper explanation root-cause for missed tactics (current v2 is
+  material/tactics/positional keywords, not line-by-line refutation)
+- More puzzles (44 now; evergreen item)
+- Blunder-type heatmap only learns from reviews done in this build
+  (older saved reviews have no momentTags)

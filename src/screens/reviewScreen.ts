@@ -17,6 +17,8 @@ export interface ReviewSummary {
   mistakes: number;
   inaccuracies: number;
   reviewedAt: number;
+  /** Counts of teachable-moment reasons (tags) across the player's mistakes — feeds the blunder heatmap. */
+  momentTags?: Record<string, number>;
 }
 
 export interface ArchivedGame {
@@ -100,6 +102,22 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
     renderList();
     renderMoments();
 
+    // Aggregate teachable-moment reasons into a tag histogram (blunder heatmap
+    // on the Progress screen). Every player mistake counts at least once.
+    const momentTags: Record<string, number> = {};
+    plies.forEach((p, i) => {
+      const isPlayerPly = ((game as ArchivedGame).playerColor === 'w') === (i % 2 === 0);
+      if (!isPlayerPly || (p.cls !== 'blunder' && p.cls !== 'mistake' && p.cls !== 'inaccuracy')) return;
+      const fenBefore = (game as ArchivedGame).fensBefore[i];
+      const playedUci = (game as ArchivedGame).uciMoves[i];
+      const reasons = whatWentWrong(fenBefore, playedUci);
+      if (reasons.length === 0) {
+        momentTags['other'] = (momentTags['other'] ?? 0) + 1;
+      } else {
+        for (const r of reasons) momentTags[r.tag] = (momentTags[r.tag] ?? 0) + 1;
+      }
+    });
+
     // Persist the review summary on the game record (progress dashboard reads this)
     await dbPut('games', {
       ...(game as ArchivedGame),
@@ -109,6 +127,7 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
         mistakes: countClass(plies, 'mistake'),
         inaccuracies: countClass(plies, 'inaccuracy'),
         reviewedAt: Date.now(),
+        momentTags,
       },
     });
   })().catch(e => { statusEl.textContent = 'Review failed: ' + e.message; });

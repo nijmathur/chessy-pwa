@@ -26,6 +26,14 @@ export function progressScreen(root: HTMLElement): () => void {
   let killed = false;
   let exportData: any = null;
 
+  const TAG_NAMES: Record<string, string> = {
+    'misses-mate': 'Missed a forced mate',
+    'hangs-piece': 'Left a piece hanging',
+    'loses-piece': 'Missed a free capture',
+    'fork': 'Allowed a fork',
+    'other': 'Other / positional',
+  };
+
   const THEME_NAMES: Record<string, string> = {
     hanging: 'Hanging pieces', mate1: 'Mate in 1', fork: 'Fork',
     pin: 'Pin', skewer: 'Skewer', discovered: 'Discovered attack', endgame: 'Endgame',
@@ -47,6 +55,7 @@ export function progressScreen(root: HTMLElement): () => void {
 
     const placement = await dbGet<{ band: number }>('profile', 'placement').catch(() => undefined);
     const ratingRec = await dbGet<{ rating?: number; games?: number }>('profile', 'rating').catch(() => undefined);
+    const ratingHist = (await dbGet<{ points?: { t: number; r: number }[] }>('profile', 'ratingHistory').catch(() => undefined))?.points ?? [];
     const themeStatsRaw = (await dbGet<Record<string, any>>('profile', 'themeStats').catch(() => undefined)) ?? {};
     const themeStats: Record<string, { attempts: number; correct: number }> = {};
     for (const [k, v] of Object.entries(themeStatsRaw)) {
@@ -58,6 +67,46 @@ export function progressScreen(root: HTMLElement): () => void {
 
     const stat = (label: string, value: string) =>
       `<div class="prog-stat"><span class="prog-stat-label">${label}</span><span class="prog-stat-value">${value}</span></div>`;
+
+    // ── Rating trajectory (last 60 answered puzzles) ─────────────────────────
+    const pts = ratingHist.slice(-60);
+    let ratingChart = '';
+    if (pts.length >= 2) {
+      const lo = Math.min(...pts.map(p => p.r));
+      const hi = Math.max(...pts.map(p => p.r));
+      const W = 300, H = 70, PAD = 10;
+      const x = (i: number): number => PAD + (i / (pts.length - 1)) * (W - PAD * 2);
+      const y = (r: number): number => (hi === lo ? H / 2 : PAD + (1 - (r - lo) / (hi - lo)) * (H - PAD * 2));
+      const poly = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.r).toFixed(1)}`).join(' ');
+      const last = pts[pts.length - 1].r;
+      const first = pts[0].r;
+      const delta = last - first;
+      ratingChart = `
+        <div class="lesson-category">Rating trajectory</div>
+        <svg viewBox="0 0 ${W} ${H}" class="rating-chart" role="img" aria-label="Puzzle rating over the last ${pts.length} answers">
+          <polyline points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="3" fill="var(--accent)"/>
+        </svg>
+        <div class="review-status" style="font-size:11px">${pts.length} answers · now ${last} · ${delta >= 0 ? '+' : ''}${delta} over the window · range ${lo}–${hi}</div>`;
+    }
+
+    // ── Blunder-type heatmap (from saved review summaries) ───────────────────
+    const tagCounts: Record<string, number> = {};
+    for (const g of reviewed) {
+      const mt = g.review?.momentTags;
+      if (!mt) continue;
+      for (const [k, v] of Object.entries(mt)) tagCounts[k] = (tagCounts[k] ?? 0) + (v as number);
+    }
+    const tagEntries = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]);
+    const maxTag = tagEntries.length ? tagEntries[0][1] : 1;
+    const heatRows = tagEntries.map(([tag, n]) => {
+      const intensity = Math.round((n / maxTag) * 100);
+      return `<tr>
+        <td>${TAG_NAMES[tag] ?? tag}</td>
+        <td style="width:55%"><div class="heat-bar" style="width:${Math.max(8, intensity)}%;opacity:${0.35 + 0.65 * (n / maxTag)}"></div></td>
+        <td>${n}</td>
+      </tr>`;
+    }).join('');
 
     const themeRows = Object.entries(themeStats)
       .sort((a, b) => b[1].attempts - a[1].attempts)
@@ -83,6 +132,15 @@ export function progressScreen(root: HTMLElement): () => void {
         ${stat('Games reviewed', `${reviewed.length}`)}
         ${avgAcc !== null ? stat('Avg accuracy (last 10 games)', `${avgAcc}%`) : ''}
       </div>
+      ${ratingChart}
+      ${heatRows ? `
+        <div class="lesson-category">Blunder types (from your game reviews)</div>
+        <table class="prog-table heat-table">
+          <tr><th>Mistake type</th><th></th><th>Count</th></tr>
+          ${heatRows}
+        </table>
+        <div class="review-status" style="font-size:11px;margin-top:4px">Review a game to refresh this — it tallies the teachable moments from your own mistakes.</div>
+      ` : ''}
       ${themeRows ? `
         <div class="lesson-category">Accuracy by theme</div>
         <table class="prog-table">

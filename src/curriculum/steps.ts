@@ -32,7 +32,7 @@ export const STEPS: Step[] = [
     puzzleIds: [
       'm1-back-rank', 'm1-rook-ladder', 'm1-queen-support', 'm1-smother',
       'm1-queen-backrank', 'm1-rook-backrank', 'm1-queen-kiss',
-      'm1-rook-knight-help', 'm1-queen-open-file', 'm1-scholars',
+      'm1-rook-knight-help', 'm1-queen-open-file', 'm1-scholars', 'm1-corner-queen', 'm1-ladder-two-rooks',
     ],
     prerequisites: [],
   },
@@ -51,14 +51,14 @@ export const STEPS: Step[] = [
     id: 't2-forks', track: 2,
     title: 'Forks',
     description: 'One move attacks two things at once.',
-    puzzleIds: ['f-family', 'f-pawn-fork', 'f-queen-fork', 'f-knight-fork-rook', 's-rook-check-queen', 'f-knight-fork-king-rook'],
+    puzzleIds: ['f-family', 'f-pawn-fork', 'f-queen-fork', 'f-knight-fork-rook', 's-rook-check-queen', 'f-knight-fork-king-rook', 'f-bishop-fork-king-rook', 'f-pawn-fork-king-queen'],
     prerequisites: ['t1-hanging'],
   },
   {
     id: 't2-pins-skewers', track: 2,
     title: 'Pins & skewers',
     description: 'Line pieces: pin the front, skewer the back.',
-    puzzleIds: ['p-bishop-pin', 's-bishop-skewer', 'p-rook-pin'],
+    puzzleIds: ['p-bishop-pin', 's-bishop-skewer', 'p-rook-pin', 's-rook-file-skewer'],
     prerequisites: ['t1-hanging'],
   },
   {
@@ -72,7 +72,7 @@ export const STEPS: Step[] = [
     id: 't3-endgames', track: 3,
     title: 'Endgame technique',
     description: 'Cut-off, opposition, pawn races — the clinical finishes.',
-    puzzleIds: ['e-rook-cut', 'e-king-approach', 'e-king-in-front', 'e-pawn-race', 'e-rook-cut-4th', 'e-rook-7th', 'e-rook-behind-pawn'],
+    puzzleIds: ['e-rook-cut', 'e-king-approach', 'e-king-in-front', 'e-pawn-race', 'e-rook-cut-4th', 'e-rook-7th', 'e-rook-behind-pawn', 'e-promote'],
     prerequisites: ['t3-discovered'],
   },
 ];

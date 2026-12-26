@@ -14,7 +14,8 @@
     "predev": "node scripts/copy-engine.cjs",
     "smoke:engine": "node scripts/smoke-stockfish.cjs",
     "test:e2e": "playwright test",
-    "preview:web": "vite preview --port 4173 --strictPort"
+    "preview:web": "vite preview --port 4173 --strictPort",
+    "compare:lichess": "node scripts/lichess-compare.mts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",

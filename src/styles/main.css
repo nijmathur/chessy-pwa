@@ -261,3 +261,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .op-card { position: relative; }
 .op-star { position: absolute; top: 6px; right: 8px; font-size: 15px; opacity: .55; cursor: pointer; line-height: 1; }
 .op-star.on { opacity: 1; color: #f5c542; }
+
+.rating-chart { width: 100%; max-width: 320px; height: 70px; display: block; margin: 4px auto; }
+.heat-bar { height: 10px; border-radius: 5px; background: var(--accent); min-width: 6px; }
+.heat-table td:first-child { white-space: nowrap; font-size: 12px; }
