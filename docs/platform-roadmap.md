@@ -238,49 +238,64 @@ recommended practice.
 ### Phase 0 — Feasibility spikes (1 week)
 - [ ] Stockfish lite wasm in a Vite worker on iOS Safari + Android
       Chrome: analyse a 40-ply game at depth 12; measure time/battery.
-- [ ] Cache API pack download/rehydration flow on an installed iOS PWA;
-      confirm eviction behaviour.
+      *(Desktop Chromium verified — 32 plies in ~4s. Real iOS/Android
+      device pass still open.)*
+- [x] Engine offline delivery: wasm precached by the service worker
+      (1.8MB) — superseded the separate "pack download" plan.
 - [ ] Win%-curve classification sanity-checked against Lichess on 10
-      famous games.
+      famous games. *(Curve behaviour unit-tested; Lichess comparison open.)*
 
 ### Phase 1 — Analysis & teachable moments (2–4 weeks)
-- [ ] Game review screen: move list + eval bar + per-move classification
+- [x] Game review screen: move list + eval bar + per-move classification
       (by Win% drop) + accuracy score.
-- [ ] Explanation engine v1: material, mate, fork/pin/skewer/discovered,
+- [x] Explanation engine v1: material, mate, fork/pin/skewer/discovered,
       king safety, development — reusing tutor.ts features.
-- [ ] Teachable-moment cards from every review; PGN export with NAGs +
+- [x] Teachable-moment cards from every review; PGN export with NAGs +
       comments.
-- [ ] Play vs Stockfish (Skill-Level scaled) as opt-in alongside the
+- [x] Play vs Stockfish (UCI_Elo 800–2100) as opt-in alongside the
       instant custom engine.
 - *Acceptance*: a game played offline can be reviewed offline with
   explanations; a 40-move game reviews in ≤3 min on a mid-range phone.
 
 ### Phase 2 — Learning core rebuild (4–8 weeks)
 - [ ] Step/skill-tree data model + mastery gates; migrate existing
-      lessons into T1/T2.
+      lessons into T1/T2. *(Not built — lessons are still category
+      lists; placement + band ordering exist instead.)*
 - [ ] Puzzle engine: themed sets (mate-in-1/2, fork, pin, …) with
       Woodpecker cycles; solve-on-board interaction.
-- [ ] SRS-lite (interval ladder → then FSRS) + daily-session screen.
-- [ ] Placement test + local puzzle rating.
-- [ ] Blunder Gym: own blunders → SRS cards.
+      *(Themed sets + solve-on-board done (33 puzzles); Woodpecker timed
+      cycles not built.)*
+- [x] SRS-lite (interval ladder) + daily-session screen. *(FSRS not yet.)*
+- [ ] Placement test + local puzzle rating. *(Placement done; local
+      puzzle rating not built.)*
+- [x] Blunder Gym: own blunders → SRS cards.
 - *Acceptance*: a new player is placed in ~5 min and has a complete
   daily loop for their band.
 
 ### Phase 3 — Depth to 1500 (6–10 weeks)
-- [ ] T4 calculation training + Discipline mode (threat-tagging ritual).
+- [ ] T4 calculation training + Discipline mode. *(Discipline mode
+      done; calculation-drill track not built.)*
 - [ ] T5 endgame track with engine-verified technique positions.
+      *(5 endgame puzzles — thin.)*
 - [ ] T6 opening-ideas track + bundled annotated model games.
+      *(18 openings + counters + memory drill done; model games not.)*
 - [ ] Explanation engine v2 (positional features), full FSRS.
+      *(Positional reasons added; FSRS still the interval ladder.)*
 - [ ] Progress dashboard: rating trajectory, per-theme accuracy,
       blunder-type heatmap; export for a parent/coach (JSON + print-PDF).
+      *(Basic dashboard done — accuracy avg, counts, recent reviews;
+      trajectory/heatmap/export not.)*
 - *Acceptance*: curriculum covers L0→L4 with gates calibrated so
   completing T4–T6 corresponds to ~1400–1500 play.
 
 ### Phase 4 — Polish & distribution (2–4 weeks)
-- [ ] SVG piece sets + board themes; sounds; haptics.
+- [ ] SVG piece sets + board themes; sounds; haptics. *(Vector set,
+      3 themes, sounds done; haptics not.)*
 - [ ] Accessibility: keyboard play, screen-reader move announcements.
-- [ ] Offline Playwright CI; install UX (iOS/Android instructions in-app).
-- [ ] §7 compliance checklist re-audit before any public push.
+      *(Keyboard done; screen-reader announcements not.)*
+- [x] Offline Playwright CI; install UX (iOS hint in-app).
+- [x] §7 compliance items: privacy promise + terms in-app and in docs,
+      erase-all-data control, build stamp.
 
 ## 9. Public-repo hygiene (enforced in CI)
 
@@ -328,9 +343,12 @@ in — enforced automatically:
 - Playwright offline E2E in CI (preload → offline → reload → play vs
   AI offline); service worker precaches the wasm engine
 
-**Still open (genuine backlog):**
-- Puzzle library: 33 is workable but thin for daily play — grow by theme
-- Endgame track: 5 endgame puzzles + drills — needs a dedicated set
-- Explanation engine: root-cause detection of missed tactics can go deeper
-- iOS device pass on the PWA (needs real hardware)
-- Opening repertoire: "my repertoire" personal selection + spaced review
+**Still open (genuine backlog, mirrors the unchecked boxes in §8):**
+- Step/skill-tree curriculum with mastery gates (lessons are category lists)
+- Woodpecker timed cycles over themed sets; local puzzle rating (Glicko-lite)
+- T4 calculation-drill track; T5 endgame track beyond 5 puzzles; model games
+- Full FSRS (currently SM-2-style interval ladder)
+- Dashboard: rating trajectory, per-theme accuracy, blunder heatmap, export
+- Haptics; screen-reader move announcements
+- iOS/Android real-device pass; Lichess 10-game win%-curve comparison
+- More puzzles (33 now); "my repertoire" opening selection
