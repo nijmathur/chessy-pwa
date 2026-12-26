@@ -346,11 +346,16 @@ in — enforced automatically:
 - Playwright offline E2E in CI (preload → offline → reload → play vs
   AI offline); service worker precaches the wasm engine
 
-**Still open (what is genuinely left, mirrors the unchecked boxes):**
-- Real-device pass: iOS Safari / Android Chrome (needs a phone) —
-  including the installed-PWA check on iOS
-- Deeper explanation root-cause for missed tactics (current v2 is
-  material/tactics/positional keywords, not line-by-line refutation)
-- More puzzles (44 now; evergreen item)
-- Blunder-type heatmap only learns from reviews done in this build
-  (older saved reviews have no momentTags)
+**Still open (what is genuinely left):**
+- Real-device pass: iOS Safari / installed PWA on an iPhone (Android Chrome
+  verified through real phone testing; the roadmap checkbox stays open
+  for iOS)
+- Blunder-type heatmap only learns from reviews done since momentTags was
+  added (older saved reviews carry no tag counts)
+- Evergreen: puzzle library (50 now) can keep growing by theme
+
+**Explanation depth (was open, now done):** whatWentWrong now names the
+concrete attackers and defenders of a hanging piece, notes when a piece
+was already attacked before the move ("ignored the threat"), and scans
+for a win that went begging — a free piece (≥ minor) or a fork worth at
+least a rook — with the move that would have won it.

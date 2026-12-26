@@ -31,6 +31,7 @@ export function progressScreen(root: HTMLElement): () => void {
     'hangs-piece': 'Left a piece hanging',
     'loses-piece': 'Missed a free capture',
     'fork': 'Allowed a fork',
+    'missed-win-material': 'Missed winning material',
     'other': 'Other / positional',
   };
 

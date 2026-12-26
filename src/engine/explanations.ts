@@ -17,7 +17,8 @@ export interface Reason {
     | 'fork' | 'pin' | 'skewer' | 'discovered'
     | 'free-capture' | 'loses-piece' | 'castling'
     | 'development' | 'centre' | 'king-safety'
-    | 'saves-piece' | 'attacks-big';
+    | 'saves-piece' | 'attacks-big'
+    | 'missed-win-material';
   text: string;
 }
 
@@ -165,6 +166,30 @@ function slidingBetween(chess: Chess, from: string, kingSquare: string): string 
 
 // ── The two public explainers ─────────────────────────────────────────────────
 
+/** Human list like "pawn on e5, knight on f6". */
+function squareList(chess: Chess, squares: string[]): string {
+  return squares.map(sq => {
+    const p = chess.get(sq as never);
+    return p ? `${pieceName(p.type)} on ${sq}` : sq;
+  }).join(', ');
+}
+
+/** Enemy pieces attacked by the piece standing on `square`, with squares. */
+function attackedEnemySquares(chess: Chess, square: string): { sq: string; type: string }[] {
+  const piece = chess.get(square as never);
+  if (!piece) return [];
+  const out: { sq: string; type: string }[] = [];
+  for (const row of chess.board()) {
+    for (const t of row) {
+      if (!t || t.color === piece.color) continue;
+      if (chess.attackers(t.square as never, piece.color).includes(square as never)) {
+        out.push({ sq: t.square, type: t.type });
+      }
+    }
+  }
+  return out;
+}
+
 /** Why the played move was a problem (position BEFORE the move, played UCI). */
 export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
   const reasons: Reason[] = [];
@@ -184,19 +209,41 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
     from: playedUci.slice(0, 2), to: playedUci.slice(2, 4), promotion: playedUci[4],
   });
   if (!played) return reasons;
+  const oppColor = played.color === 'w' ? 'b' : 'w';
 
-  // Did our move hang a piece?
+  // Did our move hang a piece? Name the concrete attackers and defenders.
   const ownSquare = played.to;
   if (isHanging(after, ownSquare)) {
-    reasons.push({ tag: 'hangs-piece', text: `After this move your piece on ${ownSquare} can simply be captured — it is not adequately defended.` });
+    const atk = after.attackers(ownSquare as never, oppColor);
+    const def = after.attackers(ownSquare as never, played.color);
+    let text = `After ${played.san} your ${pieceName(played.piece)} on ${ownSquare} can simply be captured`;
+    if (atk.length) text += ` by the ${squareList(after, atk)}`;
+    text += def.length
+      ? `, and it only has ${def.length === 1 ? 'one defender' : def.length + ' defenders'} (${squareList(after, def)}).`
+      : ' — nothing defends it.';
+    reasons.push({ tag: 'hangs-piece', text });
   }
+
   // Did our move leave a free capture for the opponent?
   const oppFen = after.fen();
   const oppChess = new Chess(oppFen);
   const freeSq = freeCaptureSquare(oppChess);
   if (freeSq && !reasons.some(r => r.tag === 'hangs-piece')) {
     const victim = oppChess.get(freeSq as never);
-    if (victim) reasons.push({ tag: 'loses-piece', text: `It leaves the ${victim.type === 'p' ? 'pawn' : 'piece'} on ${freeSq} capturable for nothing in return.` });
+    const oppBest = oppChess.moves({ verbose: true });
+    if (victim) {
+      const cap = oppBest.find(m => m.to === freeSq && m.captured);
+      const defs = oppChess.attackers(freeSq as never, victim.color);
+      const wasAttackedBefore = freeSq !== played.to
+        && new Chess(fenBefore).attackers(freeSq as never, oppColor).length > 0;
+      let text = `It leaves your ${pieceName(victim.type)} on ${freeSq} free to take`;
+      if (cap) text += ` — ${cap.san} wins it`;
+      text += defs.length
+        ? ` (defended ${defs.length === 1 ? 'once' : defs.length + ' times'}: ${squareList(oppChess, defs)})`
+        : ' (nothing defends it)';
+      if (wasAttackedBefore) text += `; it was already attacked before your move, so ${played.san} ignored the threat.`;
+      reasons.push({ tag: 'loses-piece', text: text.endsWith('.') ? text : text + '.' });
+    }
   }
   // Did it allow a fork against us?
   const oppBest = oppChess.moves({ verbose: true });
@@ -208,6 +255,47 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
       break;
     }
   }
+
+  // ── Deeper root cause: the win that was on the board and went begging ─────
+  // (a free capture of a piece, or a fork worth at least a rook)
+  if (!reasons.some(r => r.tag === 'misses-mate')) {
+    let bestMiss: Reason | null = null;
+    let bestValue = 0;
+    const playedShort = playedUci.slice(0, 4);
+    for (const m of c.moves({ verbose: true })) {
+      const uci = m.from + m.to + (m.promotion ?? '');
+      if (uci.slice(0, 4) === playedShort) continue;
+      if (isMateMove(fenBefore, uci)) continue; // covered by misses-mate
+      const c2 = new Chess(fenBefore);
+      const r2 = applyMove(c2, { from: m.from, to: m.to, promotion: m.promotion });
+      if (!r2) continue;
+
+      if (m.captured) {
+        // gain net of giving the capturing piece back (pawns carry no risk count)
+        const risk = r2.piece !== 'p' && isHanging(c2, r2.to) ? VAL[r2.piece] : 0;
+        const gain = VAL[m.captured] - risk;
+        if (gain >= 3 && gain > bestValue) {
+          bestValue = gain;
+          bestMiss = {
+            tag: 'missed-win-material',
+            text: `You missed a free ${pieceName(m.captured)}: ${m.san} wins it on ${m.to} for nothing.`,
+          };
+        }
+      } else if (forkAfter(fenBefore, uci)) {
+        const targets = attackedEnemySquares(c2, r2.to);
+        const value = targets.reduce((sum, t) => sum + (VAL[t.type] ?? 0), 0);
+        if (targets.length >= 2 && value >= 5 && value > bestValue) {
+          bestValue = value;
+          bestMiss = {
+            tag: 'missed-win-material',
+            text: `You missed a fork: ${m.san} attacks the ${targets.map(t => `${pieceName(t.type)} on ${t.sq}`).join(' and ')} at once.`,
+          };
+        }
+      }
+    }
+    if (bestMiss) reasons.push(bestMiss);
+  }
+
   return reasons;
 }
 

@@ -194,6 +194,38 @@ export const PUZZLES: Puzzle[] = [
     fen: '8/8/8/8/4k3/8/8/R3K3 w - - 0 1',
     answer: 'a1a4', teaching: 'The rook checks and cuts the king off on the fourth rank — box it toward the edge.',
   },
+  // ── Added set 5: queen/knight/bishop forks, diagonal skewer, back-rank
+  //    queen mate, pawn-race push ───────────────────────────────────────────────
+  {
+    id: 'f-queen-check-fork-rook', band: 2, theme: 'fork',
+    fen: 'r3k3/8/8/8/8/8/8/3QK3 w - - 0 1',
+    answer: 'd1a4', teaching: 'Qa4+ checks the king down the long diagonal and hits the rook on a8 — check and fork in one move.',
+  },
+  {
+    id: 'f-knight-fork-queen-rook', band: 2, theme: 'fork',
+    fen: '3qk2r/8/8/4N3/8/8/8/6K1 w - - 0 1',
+    answer: 'e5f7', teaching: 'Nf7 attacks the queen on d8 and the rook on h8 at once — a knight in the middle of the board is a fork machine.',
+  },
+  {
+    id: 'f-bishop-fork-king-queen', band: 2, theme: 'fork',
+    fen: '4k3/8/8/8/q1B5/8/8/6K1 w - - 0 1',
+    answer: 'c4b5', teaching: 'Bb5+ checks the king and attacks the queen on a4 — the bishop forks both along separate diagonals.',
+  },
+  {
+    id: 's-bishop-diagonal-skewer', band: 2, theme: 'skewer',
+    fen: '7r/8/8/4k3/8/B7/8/6K1 w - - 0 1',
+    answer: 'a3b2', teaching: 'Bb2+ checks the king on e5 and lines up the rook on h8 behind it — when the king moves, the rook is taken.',
+  },
+  {
+    id: 'm1-queen-backrank-c8', band: 1, theme: 'mate1',
+    fen: '6k1/5ppp/8/8/8/8/8/2Q3K1 w - - 0 1',
+    answer: 'c1c8', teaching: 'Queen to the eighth rank — the king is trapped behind its own pawns with no escape square.',
+  },
+  {
+    id: 'e-pawn-race-push', band: 3, theme: 'endgame',
+    fen: '7k/8/P7/8/7p/8/8/6K1 w - - 0 1',
+    answer: 'a6a7', teaching: 'The pawn race: push a7 and you queen in two moves — first to promote wins.',
+  },
   // ── Added set 3: more tactics + classic endgame ideas ───────────────────────
   {
     id: 'f-knight-fork-king-rook', band: 2, theme: 'fork',

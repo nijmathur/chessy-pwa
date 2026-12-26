@@ -34,6 +34,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       <aside class="side-panel">
         <div class="status-lbl" id="status-lbl">Your turn</div>
         <div class="ai-lbl" id="ai-lbl"></div>
+        <button class="btn-warn" id="only-move-btn" style="display:none"></button>
         <hr class="sep">
 
         <!-- Move feedback panel (hidden initially) -->
@@ -132,6 +133,8 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   let disciplineScore = { hits: 0, misses: 0 };
 
   const statusLbl   = root.querySelector('#status-lbl')!;
+  const onlyMoveBtn = root.querySelector('#only-move-btn') as HTMLButtonElement;
+  let onlyMove: { from: string; to: string } | null = null;
   const aiLbl       = root.querySelector('#ai-lbl')!;
   const feedbackPanel = root.querySelector('#feedback-panel') as HTMLElement;
   const showBetterBtn = root.querySelector('#show-better-btn') as HTMLElement;
@@ -160,6 +163,8 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   }
 
   function updateStatus() {
+    onlyMoveBtn.style.display = 'none';
+    onlyMove = null;
     if (over) {
       if (chess.isCheckmate()) {
         const winner = chess.turn() === playerColor ? 'AI wins' : 'You win!';
@@ -180,9 +185,13 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
       if (hint) {
         statusLbl.textContent = `⚠️ Check — ${hint.text}`;
         if (hint.from && hint.to) {
-          // highlight the only way out (e.g. the en passant capture)
+          // highlight the only way out (e.g. the en passant capture) and
+          // offer a one-tap way to play it
           suggestedFrom = hint.from;
           suggestedTo = hint.to;
+          onlyMove = { from: hint.from, to: hint.to };
+          onlyMoveBtn.textContent = `▶ Play ${hint.san ?? hint.text}`;
+          onlyMoveBtn.style.display = 'block';
         }
       } else {
         statusLbl.textContent = 'Your turn';
@@ -576,6 +585,11 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   };
 
   // New Game
+  onlyMoveBtn.addEventListener('click', () => {
+    if (!onlyMove || thinking || promoOpen) return;
+    void makePlayerMove(onlyMove.from, onlyMove.to);
+  });
+
   root.querySelector('#new-game-btn')!.addEventListener('click', () => {
     chess = new Chess();
     selected = null;

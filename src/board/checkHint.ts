@@ -8,6 +8,8 @@ export interface CheckHint {
   to?: string;
   /** True when the only reply is an en passant capture. */
   enPassant?: boolean;
+  /** SAN of the only legal reply (when there is exactly one). */
+  san?: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function checkHint(chess: Chess): CheckHint | null {
       from: only.from,
       to: only.to,
       enPassant,
+      san: only.san,
     };
   }
   const names = legal.length <= 4 ? ` (${legal.map(m => m.san).join(', ')})` : '';

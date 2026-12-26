@@ -102,3 +102,43 @@ describe('applyMove integration', () => {
     expect(applyMove(new Chess(), { from: 'e2', to: 'e4' })).not.toBeNull(); // white is legal
   });
 });
+
+describe('explanation depth (root-cause detail)', () => {
+  it('hanging piece: names the attacker and says nothing defends it', () => {
+    const rs = whatWentWrong('4k3/8/8/4p3/8/8/2N5/4K3 w - - 0 1', 'c2d4');
+    const h = rs.find(r => r.tag === 'hangs-piece');
+    expect(h).toBeTruthy();
+    expect(h!.text).toContain('captured by the pawn on e5');
+    expect(h!.text).toContain('nothing defends it');
+  });
+
+  it('ignored threat: notes the piece was already attacked before the move', () => {
+    const rs = whatWentWrong('1r2k3/8/8/8/8/1N6/P7/4K3 w - - 0 1', 'a2a3');
+    const l = rs.find(r => r.tag === 'loses-piece');
+    expect(l).toBeTruthy();
+    expect(l!.text).toContain('already attacked before your move');
+    expect(l!.text).toContain('Rxb3');
+    expect(l!.text.endsWith('..')).toBe(false);
+  });
+
+  it('missed win: flags a free piece that was left on the table', () => {
+    const rs = whatWentWrong('4k3/8/8/3n4/8/8/5PBP/6K1 w - - 0 1', 'h2h3');
+    const m = rs.find(r => r.tag === 'missed-win-material');
+    expect(m).toBeTruthy();
+    expect(m!.text).toContain('free knight');
+    expect(m!.text).toContain('Bxd5');
+  });
+
+  it('missed win: flags a fork that attacks a rook and a king', () => {
+    const rs = whatWentWrong('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', 'e1d1');
+    const m = rs.find(r => r.tag === 'missed-win-material');
+    expect(m).toBeTruthy();
+    expect(m!.text).toContain('fork');
+    expect(m!.text).toContain('Nc7+');
+  });
+
+  it('does not claim a missed win when the played move WAS the winning capture', () => {
+    const rs = whatWentWrong('4k3/8/8/3n4/8/8/5PBP/6K1 w - - 0 1', 'g2d5');
+    expect(rs.some(r => r.tag === 'missed-win-material')).toBe(false);
+  });
+});
