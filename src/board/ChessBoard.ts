@@ -56,6 +56,8 @@ export class ChessBoard {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Chess board');
 
     // Prevent native scroll/zoom on touch; handle pointer events instead
     canvas.style.touchAction = 'none';

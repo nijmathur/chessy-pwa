@@ -258,41 +258,42 @@ recommended practice.
   explanations; a 40-move game reviews in ≤3 min on a mid-range phone.
 
 ### Phase 2 — Learning core rebuild (4–8 weeks)
-- [ ] Step/skill-tree data model + mastery gates; migrate existing
-      lessons into T1/T2. *(Not built — lessons are still category
-      lists; placement + band ordering exist instead.)*
-- [ ] Puzzle engine: themed sets (mate-in-1/2, fork, pin, …) with
-      Woodpecker cycles; solve-on-board interaction.
-      *(Themed sets + solve-on-board done (33 puzzles); Woodpecker timed
-      cycles not built.)*
-- [x] SRS-lite (interval ladder) + daily-session screen. *(FSRS not yet.)*
-- [ ] Placement test + local puzzle rating. *(Placement done; local
-      puzzle rating not built.)*
-- [x] Blunder Gym: own blunders → SRS cards.
+- [x] Step/skill-tree data model + mastery gates (6 steps across 3
+      tracks; soft gates — locked steps show 🔒 with a hint but stay
+      openable; mastery = every puzzle in the step at SRS stage ≥ 2).
+- [x] Puzzle engine: themed sets (38 puzzles) + Woodpecker cycles (in
+      step practice: repeat the whole set, timed, beat your best) +
+      solve-on-board interaction.
+- [x] FSRS-style scheduler (stability/difficulty model; legacy cards
+      migrate from stage) + daily-session screen.
+- [x] Placement test + local puzzle rating (Elo-lite, band anchors
+      850/1100/1400).
+- [x] Blunder Gym: own blunders → SRS cards (with an in-app explainer
+      on the Daily Training screen and the review screen).
 - *Acceptance*: a new player is placed in ~5 min and has a complete
   daily loop for their band.
 
 ### Phase 3 — Depth to 1500 (6–10 weeks)
-- [ ] T4 calculation training + Discipline mode. *(Discipline mode
-      done; calculation-drill track not built.)*
-- [ ] T5 endgame track with engine-verified technique positions.
-      *(5 endgame puzzles — thin.)*
-- [ ] T6 opening-ideas track + bundled annotated model games.
-      *(18 openings + counters + memory drill done; model games not.)*
-- [ ] Explanation engine v2 (positional features), full FSRS.
-      *(Positional reasons added; FSRS still the interval ladder.)*
-- [ ] Progress dashboard: rating trajectory, per-theme accuracy,
-      blunder-type heatmap; export for a parent/coach (JSON + print-PDF).
-      *(Basic dashboard done — accuracy avg, counts, recent reviews;
-      trajectory/heatmap/export not.)*
+- [x] T4 calculation training: 🧮 Calculation sprint (5 band-2/3
+      puzzles, 60 s each) + Discipline mode (threat-tagging ritual).
+- [~] T5 endgame track: 7 endgame puzzles in a dedicated step
+      (cut-off, opposition, pawn race, rook-to-7th, rook behind pawn)
+      — usable, still modest.
+- [x] T6 opening-ideas track: 18 openings + counters + memory drill,
+      repertoire stars (★ My repertoire), and 2 annotated model games
+      (The Opera Game, Legal's Mate) as a stepper.
+- [x] Explanation engine v2 (positional) + FSRS-style scheduler.
+- [~] Progress dashboard: puzzle rating, per-theme accuracy table,
+      recent reviews, JSON export + print/PDF. *(Rating trajectory graph
+      and blunder-type heatmap not built.)*
 - *Acceptance*: curriculum covers L0→L4 with gates calibrated so
   completing T4–T6 corresponds to ~1400–1500 play.
 
 ### Phase 4 — Polish & distribution (2–4 weeks)
-- [ ] SVG piece sets + board themes; sounds; haptics. *(Vector set,
-      3 themes, sounds done; haptics not.)*
-- [ ] Accessibility: keyboard play, screen-reader move announcements.
-      *(Keyboard done; screen-reader announcements not.)*
+- [x] SVG piece sets + board themes; sounds; haptics (navigator.vibrate
+      on answer: short buzz correct, triple buzz wrong).
+- [x] Accessibility: keyboard play; aria-live announcements on status /
+      feedback elements; canvas role=img + label.
 - [x] Offline Playwright CI; install UX (iOS hint in-app).
 - [x] §7 compliance items: privacy promise + terms in-app and in docs,
       erase-all-data control, build stamp.
@@ -343,12 +344,9 @@ in — enforced automatically:
 - Playwright offline E2E in CI (preload → offline → reload → play vs
   AI offline); service worker precaches the wasm engine
 
-**Still open (genuine backlog, mirrors the unchecked boxes in §8):**
-- Step/skill-tree curriculum with mastery gates (lessons are category lists)
-- Woodpecker timed cycles over themed sets; local puzzle rating (Glicko-lite)
-- T4 calculation-drill track; T5 endgame track beyond 5 puzzles; model games
-- Full FSRS (currently SM-2-style interval ladder)
-- Dashboard: rating trajectory, per-theme accuracy, blunder heatmap, export
-- Haptics; screen-reader move announcements
-- iOS/Android real-device pass; Lichess 10-game win%-curve comparison
-- More puzzles (33 now); "my repertoire" opening selection
+**Still open (what is genuinely left, mirrors the unchecked boxes):**
+- Real-device pass: iOS Safari / Android Chrome (needs a phone) —
+  including the installed-PWA check on iOS
+- Win%-curve classification compared against Lichess on 10 famous games
+- Rating trajectory graph + blunder-type heatmap on Progress
+- Deeper explanation root-cause for missed tactics; more puzzles (38 now)

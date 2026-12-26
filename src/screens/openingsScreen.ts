@@ -3,6 +3,7 @@ import { navigate } from '../main';
 import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
 import { OPENINGS, type Opening } from '../curriculum/openings.data';
+import { dbGet, dbPut } from '../storage/db';
 
 /**
  * Openings & Counters — watch the strategy line move-by-move with teaching
@@ -18,6 +19,7 @@ export function openingsScreen(root: HTMLElement): () => void {
       <button class="lessons-back" id="op-lessons-btn">← All Lessons</button>
       <div class="lessons-title">♚︎ Openings &amp; Counters</div>
       <div class="review-status" id="op-status" style="padding:0 12px"></div>
+      <div class="panel-btns"><button class="btn-secondary" id="op-rep-btn">★ My repertoire</button></div>
       <div id="op-browse" class="lessons-grid" style="padding:0 12px"></div>
       <div id="op-player" style="display:none">
         <div class="session-board-area"><canvas id="op-canvas"></canvas></div>
@@ -41,25 +43,70 @@ export function openingsScreen(root: HTMLElement): () => void {
   const btnsEl = root.querySelector('#op-btns') as HTMLElement;
 
 
-  // ── Browse ──────────────────────────────────────────────────────────────────
+  // ── Browse (+ My repertoire) ────────────────────────────────────────────────
   const sorted = [...OPENINGS].sort((a, b) => b.popularity - a.popularity);
-  browseEl.innerHTML = sorted
-    .map(o => `
-      <button class="lesson-card op-card" data-id="${o.id}">
+  let repIds: string[] = [];
+  let showRepOnly = false;
+  const repBtn = root.querySelector('#op-rep-btn') as HTMLElement;
+
+  function renderBrowse(): void {
+    const list = showRepOnly ? sorted.filter(o => repIds.includes(o.id)) : sorted;
+    if (list.length === 0) {
+      browseEl.innerHTML = `<div class="review-status">No starred openings yet — tap the ☆ on an opening to add it to your repertoire.</div>`;
+      return;
+    }
+    browseEl.innerHTML = list.map(o => {
+      const starred = repIds.includes(o.id);
+      return `
+      <div class="lesson-card op-card" data-id="${o.id}" role="button" tabindex="0">
+        <span class="op-star ${starred ? 'on' : ''}" data-id="${o.id}"
+          title="${starred ? 'Remove from my repertoire' : 'Add to my repertoire'}">${starred ? '★' : '☆'}</span>
         <span class="lesson-card-icon">${o.side === 'White' ? '♚︎' : '♚︎'}</span>
         <span class="lesson-card-title">${o.name}</span>
         <span class="lesson-card-kind">${o.movesStr} · ${o.side}</span>
         <span class="ts-short-desc">${o.summary}</span>
-      </button>`)
-    .join('');
-  statusEl.textContent = 'Pick an opening to learn it — then counter it yourself.';
-
-  browseEl.querySelectorAll('.op-card').forEach(el => {
-    el.addEventListener('click', () => {
-      const o = OPENINGS.find(x => x.id === (el as HTMLElement).dataset.id)!;
-      showOpen(o);
+      </div>`;
+    }).join('');
+    browseEl.querySelectorAll('.op-card').forEach(el => {
+      el.addEventListener('click', (ev) => {
+        const star = (ev.target as HTMLElement).closest('.op-star');
+        if (star) {
+          void toggleStar((star as HTMLElement).dataset.id!);
+          return;
+        }
+        const o = OPENINGS.find(x => x.id === (el as HTMLElement).dataset.id)!;
+        showOpen(o);
+      });
     });
+  }
+
+  async function toggleStar(id: string): Promise<void> {
+    repIds = repIds.includes(id) ? repIds.filter(x => x !== id) : [...repIds, id];
+    try { await dbPut('profile', { key: 'repertoire', ids: repIds }); } catch { /* local best-effort */ }
+    renderBrowse();
+    updateRepBtn();
+  }
+
+  function updateRepBtn(): void {
+    repBtn.textContent = showRepOnly
+      ? `★ My repertoire (${repIds.length}) — showing only mine`
+      : `★ My repertoire (${repIds.length}) — show only mine`;
+  }
+
+  repBtn.addEventListener('click', () => {
+    showRepOnly = !showRepOnly;
+    updateRepBtn();
+    renderBrowse();
   });
+
+  statusEl.textContent = 'Pick an opening to learn it — then counter it yourself. Tap ☆ to build your repertoire.';
+  renderBrowse();
+  void (async () => {
+    try {
+      const rec = await dbGet<{ ids?: string[] }>('profile', 'repertoire');
+      if (rec?.ids) { repIds = rec.ids; renderBrowse(); updateRepBtn(); }
+    } catch { /* storage blocked */ }
+  })();
 
   root.querySelector('#op-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
   root.querySelector('#op-lessons-btn')!.addEventListener('click', () => navigate({ to: 'lessons' }));

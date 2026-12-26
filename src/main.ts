@@ -8,15 +8,17 @@ import { tutorScreen, type TutorParams } from './screens/tutorScreen';
 import { tutorStrategyScreen } from './screens/tutorStrategyScreen';
 import { reviewScreen } from './screens/reviewScreen';
 import { sessionScreen } from './screens/sessionScreen';
+import type { SessionParams } from './screens/sessionScreen';
+import { modelGamesScreen } from './screens/modelGamesScreen';
 import { openingsScreen } from './screens/openingsScreen';
 import { progressScreen } from './screens/progressScreen';
 import { placementScreen } from './screens/placementScreen';
 
-export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress' | 'placement';
+export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress' | 'placement' | 'models';
 
 export interface NavEvent {
   to: ScreenName;
-  params?: GameParams | LessonParams | TutorParams | import('./screens/reviewScreen').ReviewParams;
+  params?: GameParams | LessonParams | TutorParams | SessionParams | import('./screens/reviewScreen').ReviewParams;
 }
 
 export type HistoryMode = 'push' | 'replace' | 'none';
@@ -52,8 +54,11 @@ export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void
     case 'review':
       currentCleanup = reviewScreen(root, evt.params as import('./screens/reviewScreen').ReviewParams);
       break;
+    case 'models':
+      currentCleanup = modelGamesScreen(root);
+      break;
     case 'session':
-      currentCleanup = sessionScreen(root);
+      currentCleanup = sessionScreen(root, evt.params as SessionParams);
       break;
     case 'openings':
       currentCleanup = openingsScreen(root);

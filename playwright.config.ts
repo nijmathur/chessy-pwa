@@ -9,6 +9,11 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',
+    launchOptions: {
+      // containers often ship a 64 MB /dev/shm — Chromium pages crash
+      // without this (seen locally as "Target crashed" mid-test)
+      args: ['--disable-dev-shm-usage'],
+    },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

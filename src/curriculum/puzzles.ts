@@ -194,6 +194,32 @@ export const PUZZLES: Puzzle[] = [
     fen: '8/8/8/8/4k3/8/8/R3K3 w - - 0 1',
     answer: 'a1a4', teaching: 'The rook checks and cuts the king off on the fourth rank — box it toward the edge.',
   },
+  // ── Added set 3: more tactics + classic endgame ideas ───────────────────────
+  {
+    id: 'f-knight-fork-king-rook', band: 2, theme: 'fork',
+    fen: 'r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1',
+    answer: 'b5c7', teaching: 'A knight on c7 checks the king and hits the rook — fork with tempo and you win the exchange.',
+  },
+  {
+    id: 'p-rook-pin', band: 2, theme: 'pin',
+    fen: '3k4/8/8/3b4/8/8/8/3RK3 w - - 0 1',
+    answer: 'd1d5', teaching: 'The bishop is pinned to its king on the d-file — it cannot run, so take it.',
+  },
+  {
+    id: 'd-bishop-discovered-knight', band: 3, theme: 'discovered',
+    fen: '7k/8/8/8/8/2N5/1B6/6K1 w - - 0 1',
+    answer: 'c3e4', teaching: "Move the knight out of the bishop's diagonal and the bishop gives discovered check on the long diagonal.",
+  },
+  {
+    id: 'e-rook-7th', band: 3, theme: 'endgame',
+    fen: '6k1/5ppp/8/8/8/8/8/2R3K1 w - - 0 1',
+    answer: 'c1c7', teaching: 'Rooks belong on the seventh rank — from c7 the rook attacks both f7 and g7.',
+  },
+  {
+    id: 'e-rook-behind-pawn', band: 3, theme: 'endgame',
+    fen: 'R7/5k2/8/8/8/8/1p4K1/8 w - - 0 1',
+    answer: 'a8b8', teaching: 'Put the rook behind the passed pawn — from behind it controls every promotion square.',
+  },
 ];
 
 /** All puzzles of a band, shuffled. */

@@ -55,6 +55,7 @@ export function startScreen(root: HTMLElement): () => void {
         <div class="ux-card-sub" id="train-sub">5 minutes: puzzles, plus the mistakes you made in your own games.</div>
         <button class="btn-primary ux-cta" id="daily-btn">Start Daily Training</button>
         <button class="btn-secondary ux-cta" id="placement-btn">🎯 Find my level (1 min test)</button>
+        <button class="btn-secondary ux-cta" id="sprint-btn" title="Calculation training: 5 harder puzzles, 60 seconds each — think ahead, then move.">🧮 Calculation sprint (5 puzzles · 60s each)</button>
       </div>
 
       <!-- ── 3. LEARN ────────────────────────────────────────────────────── -->
@@ -174,6 +175,9 @@ export function startScreen(root: HTMLElement): () => void {
 
   root.querySelector('#daily-btn')!.addEventListener('click', () => {
     navigate({ to: 'session' });
+  });
+  root.querySelector('#sprint-btn')!.addEventListener('click', () => {
+    navigate({ to: 'session', params: { mode: 'sprint' } });
   });
   root.querySelector('#placement-btn')!.addEventListener('click', () => {
     navigate({ to: 'placement' });

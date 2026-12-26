@@ -42,13 +42,19 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       </div>
       <div class="review-caption" id="rev-caption">Tap a move or a moment below to see it on the board.</div>
       <div class="review-list scroll-y" id="rev-list"></div>
-      <div class="review-status" style="font-size:11px">
-        “Add to Blunder Gym” saves that position into Daily Training — it comes back as a review card until you solve it.
-      </div>
+      <details class="gym-explainer">
+        <summary>🤔 What is the Blunder Gym?</summary>
+        <p>“Add to Blunder Gym” saves this exact position (with the engine’s best move) into your
+        practice queue. It then comes back in <strong>Daily Training</strong> labelled
+        “Review — your own blunder”, and spaced repetition keeps bringing it up — after 1, 3, 7,
+        16, then 35 days — until you find the right move consistently.</p>
+        <p>Think of it as a gym where the exercises are <strong>your own mistakes</strong>:
+        the fastest way to stop making them.</p>
+      </details>
       <div class="review-moments" id="rev-moments"></div>
       <div class="panel-btns">
         <button class="btn-secondary" id="rev-pgn-btn">Download annotated PGN</button>
-        <button class="btn-secondary" id="rev-replay-btn">Blunder Gym</button>
+        <button class="btn-secondary" id="rev-replay-btn" title="Open Daily Training to practise blunder positions from your games">🎯 Blunder Gym</button>
         <button class="btn-secondary" id="rev-menu-btn">Main Menu</button>
       </div>
     </div>
@@ -187,7 +193,7 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
           ${wrong.length ? `<div class="moment-why"><strong>What went wrong:</strong></div>${wrong.map(t => `<div class="moment-why">• ${t}</div>`).join('')}` : ''}
           ${bestSan ? `<div class="moment-why"><strong>Better: ${bestSan}</strong></div>` : ''}
           ${right.map(t => `<div class="moment-why">• ${t}</div>`).join('')}
-          ${best ? `<button class="btn-secondary moment-drill" data-fen="${fenBefore}" data-best="${best}">Add to Blunder Gym</button>` : ''}
+          ${best ? `<button class="btn-secondary moment-drill" data-fen="${fenBefore}" data-best="${best}" title="Saves this position as a spaced-repetition card — it comes back in Daily Training until you solve it">Add to Blunder Gym</button>` : ''}
         </div>`);
     });
     momentsEl.innerHTML = cards.length

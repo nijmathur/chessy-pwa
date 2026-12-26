@@ -1,5 +1,20 @@
 import { test, expect, type Page } from '@playwright/test';
 
+/** Wait until the service worker precache holds the app shell AND the wasm engine. */
+async function waitForPrecache(page: Page): Promise<void> {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.waitForFunction(async () => {
+    const keys = await caches.keys();
+    for (const k of keys) {
+      const c = await caches.open(k);
+      const entries = await c.keys();
+      const urls = entries.map(e => e.url.split('?')[0]);
+      if (urls.some(u => u.includes('assets/index-')) && urls.some(u => u.includes('.wasm'))) return true;
+    }
+    return false;
+  }, undefined, { timeout: 30_000 });
+}
+
 /** Click a square on a ChessBoard canvas (white-at-bottom orientation). */
 async function clickSquare(page: Page, canvasId: string, sq: string): Promise<void> {
   const box = await page.locator('#' + canvasId).boundingBox();
@@ -15,19 +30,8 @@ test('loads, plays vs AI, then works offline via the service worker', async ({ p
   await expect(page.locator('#start-btn')).toBeVisible();
 
   // Wait for the service worker to be installed and its precache populated
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.waitForFunction(async () => {
-    const keys = await caches.keys();
-    if (keys.length === 0) return false;
-    for (const k of keys) {
-      const c = await caches.open(k);
-      const entries = await c.keys();
-      if (entries.some(r => r.url.includes('assets/index-'))) return true;
-    }
-    return false;
-  });
+  // (incl. the 5 MB wasm engine — going offline early is a race)
+  await waitForPrecache(page);
 
   // Go offline and reload — the app shell must come from the SW cache
   await context.setOffline(true);
@@ -49,8 +53,7 @@ test('loads, plays vs AI, then works offline via the service worker', async ({ p
 
 test('daily training solves a puzzle offline (engine-free path)', async ({ page, context }) => {
   await page.goto('/');
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await page.waitForFunction(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0])).keys()).length > 0);
+  await waitForPrecache(page);
 
   await context.setOffline(true);
   await page.reload();
