@@ -2,6 +2,7 @@ import { navigate } from '../main';
 import type { Difficulty } from '../engine/ai';
 import { dbAll } from '../storage/db';
 import { pickDue, type Card } from '../learning/srs';
+import { getThemeIndex, setThemeIndex, getPieceStyle, setPieceStyle } from '../board/sound';
 
 /**
  * Start screen — three clearly-separated pillars, each explained in one line:
@@ -66,6 +67,21 @@ export function startScreen(root: HTMLElement): () => void {
       <div id="ios-hint" style="display:none;margin-top:16px;font-size:11px;color:#888;text-align:center;max-width:260px;">
         📱 Tip: Tap Share → "Add to Home Screen" to install Chessy and play offline!
       </div>
+
+      <details class="ux-card" id="display-details">
+        <summary class="ux-card-head" style="cursor:pointer">⚙ Display</summary>
+        <div class="start-section-label">Board theme</div>
+        <div class="option-group" id="theme-group">
+          <button class="option-btn" data-theme="0">Classic</button>
+          <button class="option-btn" data-theme="1">Emerald</button>
+          <button class="option-btn" data-theme="2">Slate</button>
+        </div>
+        <div class="start-section-label">Piece style</div>
+        <div class="option-group" id="pieces-group">
+          <button class="option-btn" data-pieces="glyph">♞ Classic</button>
+          <button class="option-btn" data-pieces="vector">♞ Vector</button>
+        </div>
+      </details>
 
       <button class="privacy-link" id="progress-btn">📊 Your Progress</button>
       <button class="privacy-link" id="privacy-btn">Privacy · Terms</button>
@@ -165,6 +181,26 @@ export function startScreen(root: HTMLElement): () => void {
 
   root.querySelector('#learn-btn')!.addEventListener('click', () => {
     navigate({ to: 'lessons' });
+  });
+
+  // Display settings: theme + piece style (persisted in localStorage)
+  root.querySelectorAll('[data-theme]').forEach(btn => {
+    const idx = parseInt((btn as HTMLElement).dataset.theme!);
+    if (idx === getThemeIndex()) btn.classList.add('selected');
+    btn.addEventListener('click', () => {
+      root.querySelectorAll('[data-theme]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      setThemeIndex(idx);
+    });
+  });
+  root.querySelectorAll('[data-pieces]').forEach(btn => {
+    const style = (btn as HTMLElement).dataset.pieces as 'glyph' | 'vector';
+    if (style === getPieceStyle()) btn.classList.add('selected');
+    btn.addEventListener('click', () => {
+      root.querySelectorAll('[data-pieces]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      setPieceStyle(style);
+    });
   });
 
   root.querySelector('#progress-btn')!.addEventListener('click', () => navigate({ to: 'progress' }));

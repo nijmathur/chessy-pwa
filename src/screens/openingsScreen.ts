@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard } from '../board/ChessBoard';
+import { applyMove } from '../board/moveGuard';
 import { OPENINGS, type Opening } from '../curriculum/openings.data';
 
 /**
@@ -106,6 +107,7 @@ export function openingsScreen(root: HTMLElement): () => void {
 
     // Stepper: rebuild the board per ply index.
     let step = 0;
+    let drilling = false;
     function drawStep(): void {
       if (!opening) return;
       const line = mode === 'watch' ? opening.strategyMoves : opening.counterMoves;
@@ -129,16 +131,77 @@ export function openingsScreen(root: HTMLElement): () => void {
           { label: step === 0 ? '▶ Start' : '▶ Next', fn: () => { step++; drawStep(); } },
           { label: '◀ Back', fn: () => { if (step > 0) { step--; drawStep(); } } },
           { label: '✓ I understand — play the counter', fn: () => switchToCounter() },
+          ...(mode === 'watch' ? [{ label: '🎯 Practice the line', fn: () => startDrill() }] : []),
         ]);
       } else {
         showButtons([
           { label: '◀ Back', fn: () => { step--; drawStep(); } },
+          ...(mode === 'watch' ? [{ label: '🎯 Practice the line', fn: () => startDrill() }] : []),
           { label: '▶ Next opening', fn: () => gotoOpen(1) },
           { label: '← All Lessons', fn: () => navigate({ to: 'lessons' }) },
         ]);
         if (mode === 'watch') feedbackEl.textContent = 'Traps to know: ' + opening.traps;
       }
     }
+
+    // ── Drill: play the whole strategy line from memory ──────────────────────
+    function startDrill(): void {
+      drilling = true;
+      chess = new Chess();
+      selectedSq = null;
+      targets = new Set();
+      drillStep(0);
+    }
+
+    function drillStep(n: number): void {
+      const line = opening!.strategyMoves;
+      if (n >= line.length) {
+        drilling = false;
+        board.onSquareClick = null;
+        renderBoard();
+        infoEl.innerHTML = `<strong>Line complete ✓</strong> — you played all ${line.length} moves of ${opening!.name} from memory.`;
+        feedbackEl.textContent = '';
+        showButtons([
+          { label: '🎯 Drill again', fn: () => startDrill() },
+          { label: '▶ Watch the line', fn: () => { mode = 'watch'; step = 0; drillOff(); drawStep(); } },
+          { label: '▶ Next opening', fn: () => gotoOpen(1) },
+        ]);
+        return;
+      }
+      const expect = line[n];
+      infoEl.innerHTML = `<strong>${opening!.name}</strong> — play the line from memory (${n + 1}/${line.length}).`
+        + (n === 0 ? `<br><span style="color:var(--text-muted)">${opening!.summary}</span>` : '');
+      feedbackEl.textContent = `${chess.turn() === 'w' ? 'White' : 'Black'} to move — what was played here?`;
+      showButtons([{ label: 'Show me', fn: () => { feedbackEl.textContent = `${expect.san} — ${expect.comment}`; } },
+                   { label: '← Back to watching', fn: () => { drilling = false; mode = 'watch'; step = 0; drillOff(); drawStep(); } }]);
+      board.onSquareClick = (sq) => {
+        if (!drilling) return;
+        const pc = chess.get(sq as never);
+        if (pc && pc.color === chess.turn()) {
+          selectedSq = sq;
+          targets = new Set(chess.moves({ verbose: true, square: sq as never }).map(m => m.to));
+          renderBoard();
+          return;
+        }
+        if (selectedSq && targets.has(sq)) {
+          if (selectedSq === expect.from && sq === expect.to) {
+            applyMove(chess, { from: selectedSq, to: sq, promotion: (expect as any).promotion });
+            selectedSq = null; targets = new Set();
+            renderBoard();
+            drillStep(n + 1);
+            feedbackEl.textContent = `✓ ${expect.san} — ${expect.comment}`;
+          } else {
+            feedbackEl.textContent = `✗ Not the line — expected ${expect.san}. Try again.`;
+            selectedSq = null; targets = new Set();
+            renderBoard();
+          }
+        } else {
+          selectedSq = null; targets = new Set();
+        }
+      };
+    }
+
+    function drillOff(): void { drilling = false; board.onSquareClick = null; }
 
     function startQuiz(): void {
       quizActive = true;

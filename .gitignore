@@ -31,3 +31,8 @@ dev-dist
 .env*
 !.env.example
 public/engine/
+
+# playwright
+test-results/
+playwright-report/
+blob-report/

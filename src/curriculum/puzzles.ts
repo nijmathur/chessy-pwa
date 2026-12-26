@@ -153,6 +153,47 @@ export const PUZZLES: Puzzle[] = [
     fen: '8/5k2/8/8/8/8/4P3/4K3 w - - 0 1',
     answer: 'e1f2', teaching: 'The king leads the way: stand beside the pawn, not behind it.',
   },
+  // ── Added set 2: scholar's mate, free pieces, discovered, endgames ─────────
+  {
+    id: 'm1-rook-knight-help', band: 1, theme: 'mate1',
+    fen: 'k7/8/1K6/8/8/8/8/7R w - - 0 1',
+    answer: 'h1h8', teaching: 'The king covers the escape squares — the rook mates on the back rank.',
+  },
+  {
+    id: 'm1-queen-open-file', band: 1, theme: 'mate1',
+    fen: '6k1/5ppp/8/8/8/8/5PPP/2Q3K1 w - - 0 1',
+    answer: 'c1c8', teaching: 'Queen to the eighth: the back rank is the king’s prison.',
+  },
+  {
+    id: 'm1-scholars', band: 1, theme: 'mate1',
+    fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+    answer: 'h5f7', teaching: 'Scholar’s mate: the queen and bishop aim at f7 — the weakest square.',
+  },
+  {
+    id: 'h-king-takes-queen', band: 1, theme: 'hanging',
+    fen: '4k3/8/8/8/8/8/4q3/4K3 w - - 0 1',
+    answer: 'e1e2', teaching: 'The enemy queen sits right next to your king, undefended — take it.',
+  },
+  {
+    id: 'h-bishop-takes-rook', band: 1, theme: 'hanging',
+    fen: '4k3/8/7r/8/8/8/8/2B1K3 w - - 0 1',
+    answer: 'c1h6', teaching: 'The bishop’s long diagonal leads straight to an undefended rook.',
+  },
+  {
+    id: 'd-queen-discovered', band: 3, theme: 'discovered',
+    fen: '4k3/8/8/8/8/8/4R3/4Q2K w - - 0 1',
+    answer: 'e2d2', teaching: 'The rook steps aside and discovers the queen’s check along the e-file.',
+  },
+  {
+    id: 'e-pawn-race', band: 3, theme: 'endgame',
+    fen: '8/8/8/8/3k4/8/3P4/3K4 w - - 0 1',
+    answer: 'd1c2', teaching: 'Keep your king beside the pawn — the king is the strongest piece in a pawn endgame.',
+  },
+  {
+    id: 'e-rook-cut-4th', band: 3, theme: 'endgame',
+    fen: '8/8/8/8/4k3/8/8/R3K3 w - - 0 1',
+    answer: 'a1a4', teaching: 'The rook checks and cuts the king off on the fourth rank — box it toward the edge.',
+  },
 ];
 
 /** All puzzles of a band, shuffled. */

@@ -12,10 +12,13 @@
     "copy-engine": "node scripts/copy-engine.cjs",
     "prebuild": "node scripts/copy-engine.cjs",
     "predev": "node scripts/copy-engine.cjs",
-    "smoke:engine": "node scripts/smoke-stockfish.cjs"
+    "smoke:engine": "node scripts/smoke-stockfish.cjs",
+    "test:e2e": "playwright test",
+    "preview:web": "vite preview --port 4173 --strictPort"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",
+    "@playwright/test": "^1.66.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "vitest": "^5.1.1",

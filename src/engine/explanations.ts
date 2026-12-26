@@ -267,6 +267,28 @@ export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[
   if ((r.piece === 'n' || r.piece === 'b') && moveNo <= 8 && ['a','h'].includes(r.to[0]) === false && !reasons.length) {
     reasons.push({ tag: 'development', text: `${bestSan} develops a piece toward the centre — pieces off the back rank control the game.` });
   }
+  // ── Positional motifs (v2) ──────────────────────────────────────────────────
+  if (!reasons.length && r.piece === 'r') {
+    const fileIdx = r.to.charCodeAt(0) - 97;
+    let pawnsOnFile = 0;
+    for (const row of c.board()) {
+      const t = row[fileIdx];
+      if (t && t.type === 'p') pawnsOnFile++;
+    }
+    if (pawnsOnFile === 0) {
+      reasons.push({ tag: 'centre', text: `${bestSan} puts the rook on an open file — rooks are strongest on open lines.` });
+    }
+  }
+  if (!reasons.length && r.piece === 'n' && ['c', 'd', 'e', 'f'].includes(r.to[0])) {
+    reasons.push({ tag: 'centre', text: `${bestSan} centralises the knight — from the centre it controls up to eight squares.` });
+  }
+  if (!reasons.length && r.piece === 'p') {
+    const rankTo = parseInt(r.to[1]);
+    const advanced = r.color === 'w' ? rankTo >= 4 : rankTo <= 5;
+    if (advanced) {
+      reasons.push({ tag: 'centre', text: `${bestSan} gains space — the pawn cramps the opponent and takes squares away.` });
+    }
+  }
   if (!reasons.length) {
     reasons.push({ tag: 'centre', text: `${bestSan} improves your worst-placed piece — it is the most useful move in the position.` });
   }

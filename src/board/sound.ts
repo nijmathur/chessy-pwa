@@ -57,3 +57,12 @@ export function setThemeIndex(i: number): void {
 export function currentTheme(): BoardTheme {
   return BOARD_THEMES[getThemeIndex()];
 }
+
+// ── Piece style preference ────────────────────────────────────────────────────
+const PIECE_KEY = 'chessy-pieces';
+export function getPieceStyle(): 'glyph' | 'vector' {
+  return localStorage.getItem(PIECE_KEY) === 'vector' ? 'vector' : 'glyph';
+}
+export function setPieceStyle(style: 'glyph' | 'vector'): void {
+  localStorage.setItem(PIECE_KEY, style);
+}

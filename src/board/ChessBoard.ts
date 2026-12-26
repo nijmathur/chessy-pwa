@@ -29,7 +29,8 @@ const GLYPHS: Record<string, string> = {
 const GLYPH_FONT = '"Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif';
 
 // Square colours — from the user-selected theme (sound.ts owns presets)
-import { currentTheme } from './sound';
+import { currentTheme, getPieceStyle } from './sound';
+import { drawVectorPiece } from './pieces';
 const LIGHT_SQ = () => currentTheme().light;
 const DARK_SQ  = () => currentTheme().dark;
 
@@ -185,6 +186,10 @@ export class ChessBoard {
         // ── Piece ─────────────────────────────────────────────────────────────
         const piece = boardArr[rankIdx][fileIdx];
         if (piece) {
+          if (getPieceStyle() === 'vector') {
+            drawVectorPiece(ctx, x + sqSize / 2, y + sqSize / 2, sqSize, piece.type, piece.color);
+            continue;
+          }
           const glyph = GLYPHS[piece.type] ?? '?';
           const fontSize = Math.round(sqSize * 0.72);
           const cx = x + sqSize / 2;
