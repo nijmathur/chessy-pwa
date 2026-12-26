@@ -5,6 +5,7 @@ import { MOVE_CLASS_LABEL, MOVE_CLASS_NAG } from '../engine/winprob';
 import { StockfishClient, reviewGame, winPercentForMover } from '../engine/stockfishClient';
 import { whatWentWrong, whatTheBestMoveBuys } from '../engine/explanations';
 import { dbGet, dbPut } from '../storage/db';
+import { ChessBoard } from '../board/ChessBoard';
 
 export interface ReviewParams {
   gameId: string;
@@ -36,8 +37,14 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       <div class="review-title">Game Review</div>
       <div class="review-status" id="rev-status">Loading engine…</div>
       <div class="review-accuracy hidden" id="rev-accuracy"></div>
-      <hr class="sep">
+      <div class="session-board-area" id="rev-board-area">
+        <canvas id="rev-canvas"></canvas>
+      </div>
+      <div class="review-caption" id="rev-caption">Tap a move or a moment below to see it on the board.</div>
       <div class="review-list scroll-y" id="rev-list"></div>
+      <div class="review-status" style="font-size:11px">
+        “Add to Blunder Gym” saves that position into Daily Training — it comes back as a review card until you solve it.
+      </div>
       <div class="review-moments" id="rev-moments"></div>
       <div class="panel-btns">
         <button class="btn-secondary" id="rev-pgn-btn">Download annotated PGN</button>
@@ -51,6 +58,8 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
   const accuracyEl = root.querySelector('#rev-accuracy') as HTMLElement;
   const listEl = root.querySelector('#rev-list') as HTMLElement;
   const momentsEl = root.querySelector('#rev-moments') as HTMLElement;
+  const captionEl = root.querySelector('#rev-caption') as HTMLElement;
+  const board = new ChessBoard(root.querySelector('#rev-canvas') as HTMLCanvasElement);
 
   let game: ArchivedGame | undefined;
   let plies: import('../engine/stockfishClient').PlyReview[] = [];
@@ -102,6 +111,36 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
     return ps.filter(p => p.cls === cls).length;
   }
 
+  const CLASS_SYMBOL: Record<string, string> = { inaccuracy: '?!', mistake: '?', blunder: '??' };
+
+  /** Show the position BEFORE ply i on the board: olive = played, blue = engine. */
+  function showPly(i: number): void {
+    if (!game || !game.fensBefore[i]) return;
+    const before = new Chess(game.fensBefore[i]);
+    const mover = before.turn() === 'w' ? 'w' : 'b';
+    const played = game.uciMoves[i];
+    const p = plies[i];
+    const best = p?.bestUci ?? null;
+    board.render({
+      fen: game.fensBefore[i],
+      playerColor: mover,
+      selectedSquare: null,
+      targetSquares: new Set(),
+      lastMoveFrom: played.slice(0, 2),
+      lastMoveTo: played.slice(2, 4),
+      suggestedFrom: best ? best.slice(0, 2) : null,
+      suggestedTo: best ? best.slice(2, 4) : null,
+    });
+    const cls = p && CLASS_SYMBOL[p.cls] ? ` [${CLASS_SYMBOL[p.cls]}]` : '';
+    captionEl.innerHTML = `<strong>${Math.floor(i / 2) + 1}${i % 2 === 0 ? '.' : '…'} ${game.sanMoves[i]}${cls}</strong>`
+      + ` — <span style="color:#C6C96A">olive</span> = your move`
+      + (best ? ` · <span style="color:#7FB2FF">blue</span> = engine's best` : '');
+    // highlight the active move row
+    listEl.querySelectorAll('.review-row').forEach((el, idx) => {
+      el.classList.toggle('active', idx === i);
+    });
+  }
+
   function renderList(): void {
     listEl.innerHTML = '';
     plies.forEach((p, i) => {
@@ -110,8 +149,11 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       const mark = p.cls === 'best' || p.cls === 'good' ? '' : ' ' + MOVE_CLASS_NAG[p.cls];
       row.textContent = `${Math.floor(i / 2) + 1}${i % 2 === 0 ? '.' : '…'} ${p.san}${mark}`;
       row.dataset.cls = p.cls;
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => showPly(i));
       listEl.appendChild(row);
     });
+    if (plies.length > 0) showPly(0);
   }
 
   function renderMoments(): void {
@@ -152,6 +194,16 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       ? cards.join('')
       : '<div class="moment-card">No significant mistakes found — well played!</div>';
 
+    momentsEl.querySelectorAll('.moment-card[data-ply]').forEach(card => {
+      const ply = parseInt((card as HTMLElement).dataset.ply ?? '-1', 10);
+      if (ply < 0) return;
+      (card as HTMLElement).style.cursor = 'pointer';
+      card.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement).closest('.moment-drill')) return;
+        showPly(ply);
+      });
+    });
+
     // Blunder Gym buttons → create SRS cards
     momentsEl.querySelectorAll('.moment-drill').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -187,6 +239,7 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
   return () => {
     killed = true;
     sf.terminate();
+    board.destroy();
   };
 }
 

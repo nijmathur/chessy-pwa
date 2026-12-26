@@ -239,3 +239,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .prog-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
 .prog-table th, .prog-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
 .prog-table th { color: var(--text-muted); font-weight: 600; font-size: 11px; }
+
+.review-caption { font-size: 12px; color: var(--text-muted); text-align: center; padding: 4px 0; }
+.review-row.active { outline: 2px solid var(--accent); }
+.review-moments .moment-card:hover { outline: 1px solid var(--border); }
