@@ -4,6 +4,7 @@ import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
 import { OPENINGS, type Opening } from '../curriculum/openings.data';
 import { dbGet, dbPut } from '../storage/db';
+import { estimatePlayingElo } from '../learning/skill';
 
 /**
  * Openings & Counters — watch the strategy line move-by-move with teaching
@@ -101,6 +102,16 @@ export function openingsScreen(root: HTMLElement): () => void {
 
   statusEl.textContent = 'Pick an opening to learn it — then counter it yourself. Tap ☆ to build your repertoire.';
   renderBrowse();
+  void (async () => {
+    try {
+      const rr = await dbGet<{ rating?: number }>('profile', 'rating');
+      const pl = await dbGet<{ rating?: number }>('profile', 'placement');
+      const est = rr?.rating ?? pl?.rating ?? 1000;
+      if (est < 1100) {
+        statusEl.textContent = `Tip: at ≈${estimatePlayingElo(est)} tactics matter more than openings — peek anyway, pick one and counter it.`;
+      }
+    } catch { /* storage blocked */ }
+  })();
   void (async () => {
     try {
       const rec = await dbGet<{ ids?: string[] }>('profile', 'repertoire');

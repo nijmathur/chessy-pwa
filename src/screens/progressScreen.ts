@@ -2,6 +2,7 @@ import { navigate } from '../main';
 import { dbAll, dbGet, dbPut, dbClear } from '../storage/db';
 import { pickDue, type Card } from '../learning/srs';
 import { PUZZLES } from '../curriculum/puzzles';
+import { buildSkillMap, weakestTheme, estimatePlayingElo } from '../learning/skill';
 import type { ArchivedGame } from './reviewScreen';
 
 /**
@@ -69,6 +70,8 @@ export function progressScreen(root: HTMLElement): () => void {
     const accs = reviewed.slice(0, 10).map(g => g.review!.accuracy);
     const avgAcc = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null;
 
+    const skillRows = buildSkillMap(cards as any, themeStats);
+    const weak = weakestTheme(skillRows);
     const stat = (label: string, value: string) =>
       `<div class="prog-stat"><span class="prog-stat-label">${label}</span><span class="prog-stat-value">${value}</span></div>`;
 
@@ -132,6 +135,7 @@ export function progressScreen(root: HTMLElement): () => void {
         ${stat('Blunder Gym cards', `${blunderCards.length}`)}
         ${placement ? stat('Placement level', `L${placement.band}`) : stat('Placement level', 'not tested')}
         ${ratingRec?.rating ? stat('Puzzle rating (local)', `${ratingRec.rating}`) : stat('Puzzle rating (local)', '—')}
+        ${ratingRec?.rating ? stat('Estimated playing strength', `~${estimatePlayingElo(ratingRec.rating)} (rough)`) : ''}
         ${stat('Games played', `${games.length}`)}
         ${stat('Games reviewed', `${reviewed.length}`)}
         ${avgAcc !== null ? stat('Avg accuracy (last 10 games)', `${avgAcc}%`) : ''}
@@ -151,7 +155,7 @@ export function progressScreen(root: HTMLElement): () => void {
           <tr><th>Theme</th><th>Attempts</th><th>Solved</th><th>Accuracy</th></tr>
           ${themeRows}
         </table>
-        <div class="review-status" style="font-size:11px;margin-top:4px">Weakest rows first? Work those in Daily Training — the queue mixes your due cards with new puzzles.</div>
+        ${weak && weak.status !== 'strong' ? `<div class="review-status" style="font-size:12px;margin-top:4px">Focus next: <strong>${THEME_NAMES[weak.theme] ?? weak.theme}</strong> — ${weak.status === 'unseen' ? 'not tried yet' : weak.accuracy + '% accuracy'}.</div>` : ''}
       ` : ''}
       ${recent.length ? `
         <div class="lesson-category">Recent game reviews</div>

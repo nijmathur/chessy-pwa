@@ -4,7 +4,8 @@ import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
 import { dbAll, dbPut, dbDelete, dbGet } from '../storage/db';
 import { newCard, grade, pickDue, isDue, type Card } from '../learning/srs';
-import { updateRating, puzzleRating } from '../learning/rating';
+import { updateRating } from '../learning/rating';
+import { puzzleDifficulty } from '../learning/skill';
 import { recordDaily } from '../learning/daily';
 import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
 import { STEPS, stepPuzzles } from '../curriculum/steps';
@@ -85,7 +86,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
   let killed = false;
   let done = 0;
   let boardFen: string | null = null;   // position after the attempted move
-  let levelBand = 2;                     // from the placement test (default L2)
+  let levelRating = 1000;                // from the placement test (puzzle-rating scale)
 
   // ── Step / Woodpecker mode (training path) ─────────────────────────────────
   const stepMode = params?.stepId ? STEPS.find(s => s.id === params.stepId) ?? null : null;
@@ -116,8 +117,8 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
 
   (async () => {
     cards = await sanitizeCards(await dbAll<CardWithPuzzle>('cards'));
-    const placement = await dbGet<{ band: number }>('profile', 'placement').catch(() => undefined);
-    if (placement?.band) levelBand = placement.band;
+    const placement = await dbGet<{ band: number; rating?: number }>('profile', 'placement').catch(() => undefined);
+    if (placement?.rating) levelRating = placement.rating;
     if (stepMode) {
       stepQueue = [...stepAll];
       stepCycleStart = Date.now();
@@ -301,10 +302,12 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
     } else {
       // fresh puzzle — prefer one without a mastered card yet
       const mastered = new Set(cards.map(c => c.id));
-      // unseen puzzles, nearest to the player's level first
+      // unseen puzzles, nearest to the player's estimated rating first
+      const rr = await dbGet<{ rating?: number }>('profile', 'rating').catch(() => undefined);
+      const estRating = rr?.rating ?? levelRating;
       const pool = PUZZLES
         .filter(p => !mastered.has('puzzle:' + p.id))
-        .sort((a, b) => Math.abs(a.band - levelBand) - Math.abs(b.band - levelBand));
+        .sort((a, b) => Math.abs(puzzleDifficulty(a) - estRating) - Math.abs(puzzleDifficulty(b) - estRating));
       if (pool.length === 0) {
         // Everything has been practised — show when the next review is due.
         const nextDue = cards.filter(c => c.id.startsWith('puzzle:') || c.kind === 'puzzle')
@@ -319,7 +322,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
         return;
       }
       // take from the closest band: random among the top of the sorted pool
-      const nearest = pool.filter(p => Math.abs(p.band - levelBand) === Math.abs(pool[0].band - levelBand));
+      const nearest = pool.filter(p => Math.abs(puzzleDifficulty(p) - estRating) === Math.abs(puzzleDifficulty(pool[0]) - estRating));
       const puzzle = nearest[Math.floor(Math.random() * nearest.length)];
       current = { card: null, puzzle };
       const seen = cards.filter(c => c.id.startsWith('puzzle:')).length;
@@ -435,7 +438,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
     // Local puzzle rating + per-theme accuracy (profile store, best-effort)
     if (!freeMode) try {
       const rp = await dbGet<{ rating?: number; games?: number }>('profile', 'rating');
-      const rating = updateRating(rp?.rating ?? 1000, puzzleRating(current.puzzle.band), correct);
+      const rating = updateRating(rp?.rating ?? levelRating, puzzleDifficulty(current.puzzle), correct);
       await dbPut('profile', { key: 'rating', rating, games: (rp?.games ?? 0) + 1 });
       // trajectory for the Progress chart (last 300 answers)
       const hist = (await dbGet<{ key: string; points: { t: number; r: number }[] }>('profile', 'ratingHistory'))

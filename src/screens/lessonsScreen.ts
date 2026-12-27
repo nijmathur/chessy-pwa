@@ -1,6 +1,7 @@
 import { navigate } from '../main';
 import { LESSONS } from '../lessons';
-import { dbAll } from '../storage/db';
+import { dbAll, dbGet } from '../storage/db';
+import { estimatePlayingElo } from '../learning/skill';
 import { STEPS, TRACK_TITLES, stepStatus } from '../curriculum/steps';
 
 export function lessonsScreen(root: HTMLElement): () => void {
@@ -74,11 +75,27 @@ export function lessonsScreen(root: HTMLElement): () => void {
     let cards: { id: string; stage: number }[] = [];
     try { cards = await dbAll('cards'); } catch { /* storage blocked */ }
     if (!root.contains(wrap)) return;
-    let out = '';
+    // Level-aware path: strong players can skip ahead past soft locks
+    let estRating: number | null = null;
+    try {
+      const rr = await dbGet<{ rating?: number }>('profile', 'rating');
+      const pl = await dbGet<{ rating?: number }>('profile', 'placement');
+      estRating = rr?.rating ?? pl?.rating ?? null;
+    } catch { /* storage blocked */ }
+    const playElo = estRating !== null ? estimatePlayingElo(estRating) : null;
+    const banner = estRating === null
+      ? '🎯 Take "Find my level" (1-min test on the main menu) and this path + Daily Training will match you.'
+      : estRating >= 1200
+        ? `🎯 Your level ≈ ${playElo} — you can skip ahead: locked steps below are open for you.`
+        : estRating < 1000
+          ? `🎯 Your level ≈ ${playElo} — start with T1: mates and free pieces come before openings.`
+          : `🎯 Your level ≈ ${playElo} — Daily Training picks puzzles near this level.`;
+    let out = `<div class="level-banner">${banner}</div>`;
     for (const t of [1, 2, 3] as const) {
       out += `<div class="path-track">${TRACK_TITLES[t]}</div>`;
       for (const st of STEPS.filter(s => s.track === t)) {
-        const status = stepStatus(st, cards);
+        let status = stepStatus(st, cards);
+        if (status === 'locked' && estRating !== null && estRating >= 1200) status = 'available';
         const badge = status === 'mastered' ? '✓' : status === 'locked' ? '🔒' : '▶';
         const hint = status === 'locked' ? ' · finish the earlier step first' : status === 'mastered' ? ' · mastered' : '';
         out += `

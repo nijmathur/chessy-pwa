@@ -384,3 +384,11 @@ Implemented after real-phone testing and use-case brainstorming:
   evict IndexedDB.
 - **Arcade** — unlockable mini-games for kids: 🃏 Piece Memory (3 puzzles) and
   🐴 Knight Hop (10 puzzles), best scores kept in localStorage.
+- **Adaptive level system** — puzzle-difficulty estimates (`learning/skill.ts`:
+  band base + motif + branching factor), skill map per theme
+  (strong/ok/weak/unseen), estimated playing strength
+  (`≈ puzzle rating − 150`, labelled a rough internal estimate), an adaptive
+  6-question placement staircase that seeds the local rating, Daily Training
+  picks unseen puzzles nearest that rating, Learn path unlocks T2/T3 steps for
+  high-rated players and shows the level banner, openings screen shows a
+  beginner tip, Progress shows the estimate and a "focus next" weakest theme.

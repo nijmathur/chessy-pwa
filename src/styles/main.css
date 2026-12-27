@@ -287,3 +287,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .arc-sq.light { background: #555; }
 .arc-sq.knight { color: #7FB2FF; font-weight: 700; }
 .arc-sq.target { background: #4CAF50; color: #000; }
+
+.level-banner { background: rgba(76,175,80,0.12); border: 1px solid rgba(76,175,80,0.35); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; color: var(--text); margin: 4px 0 8px; }

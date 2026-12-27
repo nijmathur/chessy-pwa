@@ -2,24 +2,27 @@ import { Chess } from 'chess.js';
 import { navigate } from '../main';
 import { ChessBoard } from '../board/ChessBoard';
 import { applyMove } from '../board/moveGuard';
-import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
+import { type Puzzle } from '../curriculum/puzzles';
 import { dbPut } from '../storage/db';
+import {
+  adjustEstimate, pickQuestion, finalPlacementRating,
+  levelBandFor, levelLabel, estimatePlayingElo, PLACEMENT_QUESTIONS,
+} from '../learning/skill';
 
 /**
- * Placement test: 3 puzzles per band (L1 → L2 → L3). Pass a band with ≥2/3
- * to continue; the highest passed band becomes your starting level.
- * Result stored locally (profile store) — nothing leaves the device.
+ * Adaptive placement test: 6 puzzles whose difficulty follows your answers
+ * (staircase up/down). Produces a rough puzzle-rating estimate + band, and
+ * seeds the local rating so Daily Training picks puzzles near your level.
+ * Everything is stored on this device only.
  */
 
-interface PlacementResult { key: 'placement'; band: number; date: number }
-
-const QUESTIONS_PER_BAND = 3;
+interface PlacementResult { key: 'placement'; band: number; rating: number; date: number }
 
 export function placementScreen(root: HTMLElement): () => void {
   root.innerHTML = `
     <div class="session-screen">
       <div class="review-title">🎯 Find your level</div>
-      <div class="session-status" id="pl-status">Answer 3 puzzles per level. Do your best — there's no penalty for a miss.</div>
+      <div class="session-status" id="pl-status">6 puzzles that adapt to you — they get harder or easier as you answer. No penalty for a miss.</div>
       <div class="session-board-area" id="pl-board-area"><canvas id="pl-canvas"></canvas></div>
       <div class="session-info" id="pl-info"></div>
       <div class="session-feedback" id="pl-feedback"></div>
@@ -35,28 +38,24 @@ export function placementScreen(root: HTMLElement): () => void {
   const boardArea = root.querySelector('#pl-board-area') as HTMLElement;
 
   let killed = false;
-  let band = 1;
-  let bandIndex = 0;         // question within the band
-  let bandCorrect = 0;
-  let finalBand = 1;
-  let queue: Puzzle[] = buildQueue();
+  let est = 1000;               // current estimate (puzzle-rating scale)
+  let qIndex = 0;
+  let correctCount = 0;
+  const asked = new Set<string>();
   let current: Puzzle | null = null;
   let selected: string | null = null;
   let targets = new Set<string>();
   let solved = false;
 
-  function buildQueue(): Puzzle[] {
-    const list: Puzzle[] = [];
-    for (let b = 1; b <= 3; b++) list.push(...PUZZLES.filter(p => p.band === b).slice(0, QUESTIONS_PER_BAND));
-    return list;
-  }
-
   function showQuestion(): void {
-    current = queue[0] ?? null;
-    if (!current) { finish(); return; }
+    if (qIndex >= PLACEMENT_QUESTIONS) { void finish(); return; }
+    const q = pickQuestion(est, asked);
+    if (!q) { void finish(); return; }
+    asked.add(q.id);
+    current = q;
     selected = null; targets = new Set(); solved = false;
     feedbackEl.textContent = '';
-    statusEl.textContent = `Level ${band} · question ${bandIndex + 1} of ${QUESTIONS_PER_BAND}`;
+    statusEl.textContent = `Question ${qIndex + 1} of ${PLACEMENT_QUESTIONS} — estimating your level…`;
     const chess = new Chess(current.fen);
     infoEl.innerHTML = `Find the best move — ${themeName(current.theme)}`;
     board.render({
@@ -76,8 +75,9 @@ export function placementScreen(root: HTMLElement): () => void {
       if (played) {
         const correct = (selected + sq) === current.answer.slice(0, 4);
         solved = true;
+        est = adjustEstimate(est, correct);
         if (correct) {
-          bandCorrect++;
+          correctCount++;
           feedbackEl.textContent = '✓ Correct!';
           feedbackEl.className = 'session-feedback correct';
         } else {
@@ -109,31 +109,30 @@ export function placementScreen(root: HTMLElement): () => void {
 
   function nextQuestion(): void {
     if (killed) return;
-    queue.shift();
-    bandIndex++;
-    if (bandIndex >= QUESTIONS_PER_BAND) {
-      const passed = bandCorrect >= 2;
-      if (passed) finalBand = band;
-      if (!passed || band === 3) { finish(); return; }
-      band++;
-      bandIndex = 0;
-      bandCorrect = 0;
-    }
+    qIndex++;
     showQuestion();
   }
 
   async function finish(): Promise<void> {
     if (killed) return;
     boardArea.style.display = 'none';
-    const label = finalBand >= 3 ? 'Advanced' : finalBand === 2 ? 'Intermediate' : 'Beginner';
-    statusEl.textContent = `Your level: ${label} (L${finalBand})`;
-    infoEl.innerHTML = finalBand >= 3
-      ? 'You have solid tactics. Start with Level 3 puzzles and the opening counters.'
-      : finalBand === 2
-        ? 'You know the core tactics. Daily Training will mix Level 2 puzzles with reviews.'
-        : 'Great start! Daily Training begins with the basics: mates in 1 and hanging pieces.';
+    const finalRating = finalPlacementRating(est);
+    const band = levelBandFor(finalRating);
+    const playElo = estimatePlayingElo(finalRating);
+    const label = levelLabel(finalRating);
+    statusEl.textContent = `Estimated playing level: ~${playElo} (${label})`;
+    infoEl.innerHTML = `You solved ${correctCount} of ${qIndex} adaptive puzzles — puzzle-rating estimate <strong>${finalRating}</strong>.<br>`
+      + `<span style="color:var(--text-muted)">This is a rough internal estimate (not an official rating). Daily Training now picks puzzles near your level.</span><br>`
+      + (band >= 3
+        ? 'You have solid tactics — Level 3 puzzles and opening counters are in reach.'
+        : band === 2
+          ? 'You know the core tactics — Daily Training will mix Level 2 puzzles with reviews.'
+          : 'Great start! Daily Training begins with the basics: mates in 1 and free pieces.');
     feedbackEl.textContent = '';
-    await dbPut('profile', { key: 'placement', band: finalBand, date: Date.now() } satisfies PlacementResult);
+    try {
+      await dbPut('profile', { key: 'placement', band, rating: finalRating, date: Date.now() } satisfies PlacementResult);
+      await dbPut('profile', { key: 'rating', rating: finalRating, games: 0 });
+    } catch { /* storage blocked */ }
     const btnRow = root.querySelector('.panel-btns') as HTMLElement;
     btnRow.innerHTML = `
       <button class="btn-primary" id="pl-start-train">Start Daily Training</button>
