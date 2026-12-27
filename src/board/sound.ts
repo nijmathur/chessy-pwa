@@ -66,3 +66,12 @@ export function getPieceStyle(): 'glyph' | 'vector' {
 export function setPieceStyle(style: 'glyph' | 'vector'): void {
   localStorage.setItem(PIECE_KEY, style);
 }
+
+// ── Kid-friendly wording preference ──────────────────────────────────────────
+const KID_WORDS_KEY = 'chessy-kid-words';
+export function getKidWords(): boolean {
+  try { return localStorage.getItem(KID_WORDS_KEY) === '1'; } catch { return false; }
+}
+export function setKidWords(on: boolean): void {
+  try { localStorage.setItem(KID_WORDS_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+}

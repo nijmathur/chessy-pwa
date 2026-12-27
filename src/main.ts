@@ -13,8 +13,10 @@ import { modelGamesScreen } from './screens/modelGamesScreen';
 import { openingsScreen } from './screens/openingsScreen';
 import { progressScreen } from './screens/progressScreen';
 import { placementScreen } from './screens/placementScreen';
+import { historyScreen } from './screens/historyScreen';
+import { arcadeScreen } from './screens/arcadeScreen';
 
-export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress' | 'placement' | 'models';
+export type ScreenName = 'start' | 'game' | 'lessons' | 'lesson' | 'tutor' | 'tutor-strategy' | 'review' | 'session' | 'openings' | 'progress' | 'placement' | 'models' | 'history' | 'arcade';
 
 export interface NavEvent {
   to: ScreenName;
@@ -57,6 +59,12 @@ export function navigate(evt: NavEvent, historyMode: HistoryMode = 'push'): void
     case 'models':
       currentCleanup = modelGamesScreen(root);
       break;
+    case 'history':
+      currentCleanup = historyScreen(root);
+      break;
+    case 'arcade':
+      currentCleanup = arcadeScreen(root);
+      break;
     case 'session':
       currentCleanup = sessionScreen(root, evt.params as SessionParams);
       break;
@@ -89,3 +97,6 @@ window.addEventListener('popstate', (e) => {
 
 // Boot
 navigate({ to: 'start' }, 'replace');
+
+// Ask the browser to keep IndexedDB from being evicted (best-effort, silent).
+try { void navigator.storage?.persist?.().catch(() => {}); } catch { /* unsupported */ }

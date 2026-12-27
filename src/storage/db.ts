@@ -1,15 +1,18 @@
 // Minimal promise-based IndexedDB wrapper — no dependencies.
-// Databases: chessy (stores: games, cards, stats, profile).
+// One database per local profile: 'chessy' (default) or 'chessy-<profileId>'
+// (see storage/profiles.ts). Stores: games, cards, profile.
 
-const DB_NAME = 'chessy';
+import { activeProfileId, dbNameFor } from './profiles';
+
 const DB_VERSION = 1;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
+  const dbName = dbNameFor(activeProfileId());
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(dbName, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('games')) {
@@ -76,4 +79,11 @@ export async function dbCount(store: string): Promise<number> {
   const db = await openDb();
   const tx = db.transaction(store, 'readonly');
   return reqToPromise(tx.objectStore(store).count());
+}
+
+/** Wipe every record in a store (used by "restore backup"). */
+export async function dbClear(store: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(store, 'readwrite');
+  await reqToPromise(tx.objectStore(store).clear());
 }

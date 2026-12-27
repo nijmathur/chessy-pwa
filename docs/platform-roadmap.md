@@ -359,3 +359,28 @@ concrete attackers and defenders of a hanging piece, notes when a piece
 was already attacked before the move ("ignored the threat"), and scans
 for a win that went begging — a free piece (≥ minor) or a fork worth at
 least a rook — with the move that would have won it.
+
+## 10. Post-roadmap: learner-driven features (no accounts, all offline)
+
+Implemented after real-phone testing and use-case brainstorming:
+- **Local profiles** — "accounts without accounts": a name + emoji per profile
+  in localStorage, each profile gets its own IndexedDB (chessy, chessy-<id>).
+  Switch on the start screen; erase-all-data wipes every profile database.
+- **Game history + PGN import** — every archived game listed (date, players,
+  result, accuracy, review / delete); paste a PGN or pick a .pgn file to
+  import one or many games (white/black choice) and review them offline.
+- **Daily goal + streak** — 3 answers/day goal with a progress bar; streak
+  counts consecutive days; start button shows today's count.
+- **Free practice** — endless random puzzles that do not touch cards, rating,
+  theme stats or the schedule (the "kid wants more" loop).
+- **Interactive review** — "🎯 Try it" on a moment: play the position on the
+  board and find the best move yourself; "▶ Play from here" starts a free
+  game from that position (game screen accepts a starting FEN).
+- **Kid-friendly wording** — Display option swapping review explanations for
+  short one-liners (every reason now carries a `short` text).
+- **Backup / restore** — one JSON bundle (games, cards, profile) download or
+  restore (replaces current profile); plus a best-effort
+  `navigator.storage.persist()` request so the browser is less likely to
+  evict IndexedDB.
+- **Arcade** — unlockable mini-games for kids: 🃏 Piece Memory (3 puzzles) and
+  🐴 Knight Hop (10 puzzles), best scores kept in localStorage.

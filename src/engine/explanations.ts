@@ -20,6 +20,8 @@ export interface Reason {
     | 'saves-piece' | 'attacks-big'
     | 'missed-win-material';
   text: string;
+  /** Kid-friendly one-liner (shown when "Kid-friendly wording" is on). */
+  short?: string;
 }
 
 // ── Feature detectors ─────────────────────────────────────────────────────────
@@ -199,7 +201,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
   for (const m of c.moves({ verbose: true })) {
     const uci = m.from + m.to + (m.promotion ?? '');
     if (isMateMove(fenBefore, uci) && uci !== playedUci.slice(0, 4)) {
-      reasons.push({ tag: 'misses-mate', text: `You had a forced checkmate with ${m.san} — the biggest miss in chess.` });
+      reasons.push({ tag: 'misses-mate', text: `You had a forced checkmate with ${m.san} — the biggest miss in chess.`, short: `You could have checkmated with ${m.san}!` });
       break;
     }
   }
@@ -221,7 +223,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
     text += def.length
       ? `, and it only has ${def.length === 1 ? 'one defender' : def.length + ' defenders'} (${squareList(after, def)}).`
       : ' — nothing defends it.';
-    reasons.push({ tag: 'hangs-piece', text });
+    reasons.push({ tag: 'hangs-piece', text, short: `Your ${pieceName(played.piece)} on ${ownSquare} can be captured!` });
   }
 
   // Did our move leave a free capture for the opponent?
@@ -242,7 +244,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
         ? ` (defended ${defs.length === 1 ? 'once' : defs.length + ' times'}: ${squareList(oppChess, defs)})`
         : ' (nothing defends it)';
       if (wasAttackedBefore) text += `; it was already attacked before your move, so ${played.san} ignored the threat.`;
-      reasons.push({ tag: 'loses-piece', text: text.endsWith('.') ? text : text + '.' });
+      reasons.push({ tag: 'loses-piece', text: text.endsWith('.') ? text : text + '.', short: `Your ${pieceName(victim.type)} on ${freeSq} is free for the opponent to take.` });
     }
   }
   // Did it allow a fork against us?
@@ -251,7 +253,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
     const uci = m.from + m.to + (m.promotion ?? '');
     const fork = forkAfter(oppFen, uci);
     if (fork && fork.count >= 3) {
-      reasons.push({ tag: 'fork', text: `It allows the opponent a fork with ${m.san} — ${fork.count} of your pieces are attacked at once.` });
+      reasons.push({ tag: 'fork', text: `It allows the opponent a fork with ${m.san} — ${fork.count} of your pieces are attacked at once.`, short: `Watch out — ${m.san} attacks two of your pieces at once.` });
       break;
     }
   }
@@ -279,6 +281,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
           bestMiss = {
             tag: 'missed-win-material',
             text: `You missed a free ${pieceName(m.captured)}: ${m.san} wins it on ${m.to} for nothing.`,
+            short: `You could have won the ${pieceName(m.captured)} with ${m.san}!`,
           };
         }
       } else if (forkAfter(fenBefore, uci)) {
@@ -289,6 +292,7 @@ export function whatWentWrong(fenBefore: string, playedUci: string): Reason[] {
           bestMiss = {
             tag: 'missed-win-material',
             text: `You missed a fork: ${m.san} attacks the ${targets.map(t => `${pieceName(t.type)} on ${t.sq}`).join(' and ')} at once.`,
+            short: `${m.san} was a fork — it attacks two pieces at once!`,
           };
         }
       }
@@ -307,7 +311,7 @@ export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[
   const bestSan = all.find(m => m.from === bestUci.slice(0, 2) && m.to === bestUci.slice(2, 4))?.san ?? bestUci;
 
   if (isMateMove(fenBefore, bestUci)) {
-    reasons.push({ tag: 'allows-mate', text: `${bestSan} delivers checkmate immediately — the game ends right here.` });
+    reasons.push({ tag: 'allows-mate', text: `${bestSan} delivers checkmate immediately — the game ends right here.`, short: `${bestSan} is checkmate!` });
     return reasons;
   }
 
@@ -324,36 +328,36 @@ export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[
   if (wasAttacked && r.to !== fromSq) {
     const stillAttacked = c.attackers(r.to, r.color === 'w' ? 'b' : 'w').length > 0;
     if (!stillAttacked) {
-      reasons.push({ tag: 'saves-piece', text: `${bestSan} saves the attacked ${pieceName(r.piece)} before it can be captured.` });
+      reasons.push({ tag: 'saves-piece', text: `${bestSan} saves the attacked ${pieceName(r.piece)} before it can be captured.`, short: `${bestSan} moves the ${pieceName(r.piece)} out of danger.` });
     }
   }
   const hits = attackedEnemies(c, r.to);
   if (hits.includes('q') && !reasons.some(x => x.tag === 'free-capture')) {
-    reasons.push({ tag: 'attacks-big', text: `${bestSan} attacks the queen — the opponent must react to the threat.` });
+    reasons.push({ tag: 'attacks-big', text: `${bestSan} attacks the queen — the opponent must react to the threat.`, short: `${bestSan} attacks the queen!` });
   }
 
   if (r.captured && VAL[r.captured] > VAL[r.piece]) {
-    reasons.push({ tag: 'free-capture', text: `${bestSan} wins material — it takes the ${pieceName(r.captured)} without giving anything of equal value back.` });
+    reasons.push({ tag: 'free-capture', text: `${bestSan} wins material — it takes the ${pieceName(r.captured)} without giving anything of equal value back.`, short: `${bestSan} wins a ${pieceName(r.captured)} for free!` });
   }
   if (r.flags.includes('k') || r.flags.includes('q')) {
-    reasons.push({ tag: 'castling', text: `${bestSan} castles: the king reaches safety AND the rook enters the game — two goals in one move.` });
+    reasons.push({ tag: 'castling', text: `${bestSan} castles: the king reaches safety AND the rook enters the game — two goals in one move.`, short: `${bestSan} — castle to keep your king safe!` });
   }
   if (c.inCheck()) {
     const fork = attackersOn(c, r.to);
     if (fork >= 2) {
-      reasons.push({ tag: 'fork', text: `${bestSan} gives check while attacking ${fork} pieces at once — check plus fork wins material by force.` });
+      reasons.push({ tag: 'fork', text: `${bestSan} gives check while attacking ${fork} pieces at once — check plus fork wins material by force.`, short: `${bestSan} is a check and attacks two pieces!` });
     } else {
-      reasons.push({ tag: 'king-safety', text: `${bestSan} gives check, forcing your opponent to react instead of carrying out their own plan.` });
+      reasons.push({ tag: 'king-safety', text: `${bestSan} gives check, forcing your opponent to react instead of carrying out their own plan.`, short: `${bestSan} gives check!` });
     }
   }
   const fork = forkAfter(fenBefore, bestUci);
   if (fork && fork.count >= 2 && !reasons.some(x => x.tag === 'fork')) {
-    reasons.push({ tag: 'fork', text: `${bestSan} creates a fork — the ${pieceName(r.piece)} on ${fork.square} attacks ${fork.count} enemy pieces simultaneously.` });
+    reasons.push({ tag: 'fork', text: `${bestSan} creates a fork — the ${pieceName(r.piece)} on ${fork.square} attacks ${fork.count} enemy pieces simultaneously.`, short: `${bestSan} attacks two pieces at once!` });
   }
   // development in the opening
   const moveNo = c.moveNumber();
   if ((r.piece === 'n' || r.piece === 'b') && moveNo <= 8 && ['a','h'].includes(r.to[0]) === false && !reasons.length) {
-    reasons.push({ tag: 'development', text: `${bestSan} develops a piece toward the centre — pieces off the back rank control the game.` });
+    reasons.push({ tag: 'development', text: `${bestSan} develops a piece toward the centre — pieces off the back rank control the game.`, short: `${bestSan} brings a piece into the game.` });
   }
   // ── Positional motifs (v2) ──────────────────────────────────────────────────
   if (!reasons.length && r.piece === 'r') {
@@ -364,21 +368,21 @@ export function whatTheBestMoveBuys(fenBefore: string, bestUci: string): Reason[
       if (t && t.type === 'p') pawnsOnFile++;
     }
     if (pawnsOnFile === 0) {
-      reasons.push({ tag: 'centre', text: `${bestSan} puts the rook on an open file — rooks are strongest on open lines.` });
+      reasons.push({ tag: 'centre', text: `${bestSan} puts the rook on an open file — rooks are strongest on open lines.`, short: `${bestSan} puts the rook on an open file.` });
     }
   }
   if (!reasons.length && r.piece === 'n' && ['c', 'd', 'e', 'f'].includes(r.to[0])) {
-    reasons.push({ tag: 'centre', text: `${bestSan} centralises the knight — from the centre it controls up to eight squares.` });
+    reasons.push({ tag: 'centre', text: `${bestSan} centralises the knight — from the centre it controls up to eight squares.`, short: `${bestSan} puts the knight in the middle.` });
   }
   if (!reasons.length && r.piece === 'p') {
     const rankTo = parseInt(r.to[1]);
     const advanced = r.color === 'w' ? rankTo >= 4 : rankTo <= 5;
     if (advanced) {
-      reasons.push({ tag: 'centre', text: `${bestSan} gains space — the pawn cramps the opponent and takes squares away.` });
+      reasons.push({ tag: 'centre', text: `${bestSan} gains space — the pawn cramps the opponent and takes squares away.`, short: `${bestSan} gains space.` });
     }
   }
   if (!reasons.length) {
-    reasons.push({ tag: 'centre', text: `${bestSan} improves your worst-placed piece — it is the most useful move in the position.` });
+    reasons.push({ tag: 'centre', text: `${bestSan} improves your worst-placed piece — it is the most useful move in the position.`, short: `${bestSan} makes your position better.` });
   }
   return reasons;
 }

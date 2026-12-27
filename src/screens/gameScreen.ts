@@ -20,6 +20,8 @@ export interface GameParams {
   playerColor: 'w' | 'b';
   difficulty: Difficulty;
   engine?: 'instant' | 'stockfish';
+  /** Start from this position instead of the initial array (e.g. "play from here" in review). */
+  fen?: string;
 }
 
 export function gameScreen(root: HTMLElement, params: GameParams): () => void {
@@ -100,7 +102,7 @@ export function gameScreen(root: HTMLElement, params: GameParams): () => void {
   const board = new ChessBoard(canvas);
 
   // Game state
-  let chess = new Chess();
+  let chess = params.fen ? new Chess(params.fen) : new Chess();
   let selected: string | null = null;
   let targets = new Set<string>();
   let lastMoveFrom: string | null = null;

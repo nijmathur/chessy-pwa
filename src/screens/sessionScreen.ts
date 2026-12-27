@@ -5,10 +5,11 @@ import { applyMove } from '../board/moveGuard';
 import { dbAll, dbPut, dbDelete, dbGet } from '../storage/db';
 import { newCard, grade, pickDue, isDue, type Card } from '../learning/srs';
 import { updateRating, puzzleRating } from '../learning/rating';
+import { recordDaily } from '../learning/daily';
 import { PUZZLES, type Puzzle } from '../curriculum/puzzles';
 import { STEPS, stepPuzzles } from '../curriculum/steps';
 
-export interface SessionParams { stepId?: string; mode?: 'sprint' }
+export interface SessionParams { stepId?: string; mode?: 'sprint' | 'free' }
 
 /**
  * Daily session — the habit loop:
@@ -37,6 +38,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       <div class="session-feedback" id="ses-feedback" aria-live="assertive"></div>
       <button class="btn-primary" id="ses-next-btn" style="display:none">Next puzzle →</button>
       <div class="panel-btns">
+        <button class="btn-secondary" id="ses-free-btn" title="Endless puzzles that do not change your schedule or rating">♾ Free practice</button>
         <button class="btn-secondary" id="ses-menu-btn">Main Menu</button>
       </div>
     </div>
@@ -50,6 +52,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
   const feedbackEl = root.querySelector('#ses-feedback') as HTMLElement;
   const nextBtn = root.querySelector('#ses-next-btn') as HTMLButtonElement;
   nextBtn.addEventListener('click', async () => {
+    if (freeMode) { await freeNext(); return; }
     if (sprintMode) {
       if (sprintOver) { sprintOver = false; sprintRestart = true; }
       await sprintNext();
@@ -107,6 +110,10 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
   let sprintDeadline = 0;
   let sprintOver = false;
 
+  // ── Free practice ("endless"): no cards, no rating, no schedule changes ────
+  const freeMode = params?.mode === 'free';
+  let freeCount = 0;
+
   (async () => {
     cards = await sanitizeCards(await dbAll<CardWithPuzzle>('cards'));
     const placement = await dbGet<{ band: number }>('profile', 'placement').catch(() => undefined);
@@ -117,6 +124,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       await stepNext();
       return;
     }
+    if (freeMode) { await freeNext(); return; }
     if (sprintMode) {
       const pool = PUZZLES.filter(p => p.band >= 2);
       for (let i = pool.length - 1; i > 0; i--) {
@@ -132,6 +140,18 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
   })();
 
   let sprintRestart = false;
+
+  async function freeNext(): Promise<void> {
+    solved = false; selected = null; targets = new Set(); boardFen = null;
+    feedbackEl.textContent = ''; feedbackEl.className = 'session-feedback';
+    nextBtn.style.display = 'none';
+    let idx = Math.floor(Math.random() * PUZZLES.length);
+    if (current && PUZZLES[idx].id === current.puzzle.id) idx = (idx + 1) % PUZZLES.length;
+    const puzzle = PUZZLES[idx];
+    current = { card: null, puzzle };
+    statusEl.textContent = `♾ Free practice — no schedule changes · solved ${freeCount}`;
+    await renderPuzzle();
+  }
 
   async function sprintNext(): Promise<void> {
     if (sprintTimer) { clearInterval(sprintTimer); sprintTimer = null; }
@@ -254,6 +274,9 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
     return out;
   }
 
+  const freeBtn = root.querySelector('#ses-free-btn') as HTMLButtonElement;
+  if (freeMode) freeBtn.style.display = 'none';
+  else freeBtn.addEventListener('click', () => navigate({ to: 'session', params: { mode: 'free' } }));
   const menuBtn = root.querySelector('#ses-menu-btn') as HTMLButtonElement;
   if (stepMode) menuBtn.textContent = '← Lessons';
   menuBtn.addEventListener('click', () => navigate({ to: stepMode ? 'lessons' : 'start' }));
@@ -390,7 +413,10 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       feedbackEl.className = 'session-feedback wrong';
     }
 
-    if (current.card) {
+    if (freeMode) {
+      if (correct) freeCount++;
+      try { await recordDaily(1); } catch { /* best-effort */ }
+    } else if (current.card) {
       const updated = { ...grade(current.card, correct), lastCorrect: correct };
       await dbPut('cards', updated);
     } else {
@@ -407,7 +433,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
     }
 
     // Local puzzle rating + per-theme accuracy (profile store, best-effort)
-    try {
+    if (!freeMode) try {
       const rp = await dbGet<{ rating?: number; games?: number }>('profile', 'rating');
       const rating = updateRating(rp?.rating ?? 1000, puzzleRating(current.puzzle.band), correct);
       await dbPut('profile', { key: 'rating', rating, games: (rp?.games ?? 0) + 1 });
@@ -418,7 +444,7 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       if (hist.points.length > 300) hist.points = hist.points.slice(-300);
       await dbPut('profile', hist);
     } catch { /* a nicety, never blocks the flow */ }
-    try {
+    if (!freeMode) try {
       const ts = (await dbGet<Record<string, any>>('profile', 'themeStats')) ?? { key: 'themeStats' };
       const theme = current.puzzle.theme;
       const rec = ts[theme] ?? { attempts: 0, correct: 0 };
@@ -426,6 +452,9 @@ export function sessionScreen(root: HTMLElement, params?: SessionParams): () => 
       ts[theme] = rec;
       await dbPut('profile', ts);
     } catch { /* best-effort */ }
+    if (!freeMode) {
+      try { await recordDaily(1); } catch { /* best-effort */ }
+    }
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try { navigator.vibrate(correct ? 12 : [35, 40, 35]); } catch { /* unsupported */ }
     }

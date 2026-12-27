@@ -2,7 +2,9 @@ import { navigate } from '../main';
 import type { Difficulty } from '../engine/ai';
 import { dbAll } from '../storage/db';
 import { pickDue, type Card } from '../learning/srs';
-import { getThemeIndex, setThemeIndex, getPieceStyle, setPieceStyle } from '../board/sound';
+import { getThemeIndex, setThemeIndex, getPieceStyle, setPieceStyle, getKidWords, setKidWords } from '../board/sound';
+import { listProfiles, activeProfileId, setActiveProfile, createProfile, allDbNames } from '../storage/profiles';
+import { loadDaily, countOn, streakOf, DAILY_GOAL } from '../learning/daily';
 
 /**
  * Start screen — three clearly-separated pillars, each explained in one line:
@@ -20,6 +22,7 @@ export function startScreen(root: HTMLElement): () => void {
     <div class="start-screen">
       <div class="start-title">♛︎&nbsp;&nbsp;Chessy&nbsp;&nbsp;♛︎</div>
       <div class="start-subtitle">Learn, train and play chess — offline</div>
+      <div class="profile-bar" id="profile-bar" aria-label="Local profiles"></div>
 
       <!-- ── 1. PLAY ─────────────────────────────────────────────────────── -->
       <div class="ux-card">
@@ -53,9 +56,11 @@ export function startScreen(root: HTMLElement): () => void {
       <div class="ux-card">
         <div class="ux-card-head">🎯 Daily Training</div>
         <div class="ux-card-sub" id="train-sub">5 minutes: puzzles, plus the mistakes you made in your own games.</div>
+        <div class="goal-bar" aria-hidden="true"><div class="goal-fill" id="goal-fill"></div></div>
         <button class="btn-primary ux-cta" id="daily-btn">Start Daily Training</button>
         <button class="btn-secondary ux-cta" id="placement-btn">🎯 Find my level (1 min test)</button>
         <button class="btn-secondary ux-cta" id="sprint-btn" title="Calculation training: 5 harder puzzles, 60 seconds each — think ahead, then move.">🧮 Calculation sprint (5 puzzles · 60s each)</button>
+        <button class="btn-secondary ux-cta" id="hist-btn" title="Every game kept on this device, plus PGN import">📜 Game history &amp; PGN import</button>
       </div>
 
       <!-- ── 3. LEARN ────────────────────────────────────────────────────── -->
@@ -63,6 +68,13 @@ export function startScreen(root: HTMLElement): () => void {
         <div class="ux-card-head">📚 Learn Chess</div>
         <div class="ux-card-sub">Rules, tactics, strategy drills and 18 openings — each with the counter and a quiz.</div>
         <button class="btn-primary ux-cta" id="learn-btn" style="background:#27AE60;color:#000;">Open Learn Chess</button>
+      </div>
+
+      <!-- ── 4. ARCADE ───────────────────────────────────────────────────── -->
+      <div class="ux-card">
+        <div class="ux-card-head">🕹 Arcade</div>
+        <div class="ux-card-sub">Kid mini-games — Piece Memory and Knight Hop, unlocked as you solve puzzles.</div>
+        <button class="btn-secondary ux-cta" id="arcade-btn">Open Arcade</button>
       </div>
 
       <div id="ios-hint" style="display:none;margin-top:16px;font-size:11px;color:#888;text-align:center;max-width:260px;">
@@ -81,6 +93,11 @@ export function startScreen(root: HTMLElement): () => void {
         <div class="option-group" id="pieces-group">
           <button class="option-btn" data-pieces="glyph">♞ Classic</button>
           <button class="option-btn" data-pieces="vector">♞ Vector</button>
+        </div>
+        <div class="start-section-label">Explanation words</div>
+        <div class="option-group" id="words-group">
+          <button class="option-btn" data-words="0">Standard</button>
+          <button class="option-btn" data-words="1">Kid-friendly (short)</button>
         </div>
       </details>
 
@@ -179,6 +196,56 @@ export function startScreen(root: HTMLElement): () => void {
   root.querySelector('#sprint-btn')!.addEventListener('click', () => {
     navigate({ to: 'session', params: { mode: 'sprint' } });
   });
+  root.querySelector('#hist-btn')!.addEventListener('click', () => {
+    navigate({ to: 'history' });
+  });
+  root.querySelector('#arcade-btn')!.addEventListener('click', () => {
+    navigate({ to: 'arcade' });
+  });
+
+  // ── Local profiles ("accounts" without accounts) ───────────────────────────
+  const esc = (t: string): string => t.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  function renderProfileBar(): void {
+    const bar = root.querySelector('#profile-bar') as HTMLElement | null;
+    if (!bar) return;
+    const active = activeProfileId();
+    bar.innerHTML = listProfiles().map(p => `
+      <button class="option-btn ${p.id === active ? 'selected' : ''}" data-pid="${p.id}"
+        title="${p.id === active ? 'Current profile (stored on this device only)' : 'Switch to ' + esc(p.name)}">${p.emoji} ${esc(p.name)}</button>`).join('')
+      + `<button class="option-btn" id="profile-add-btn" title="Add a profile (stays on this device)">＋ Add</button>`;
+    bar.querySelectorAll('[data-pid]').forEach(btn => btn.addEventListener('click', () => {
+      const pid = (btn as HTMLElement).dataset.pid!;
+      if (pid === active) return;
+      setActiveProfile(pid);
+      location.reload();
+    }));
+    bar.querySelector('#profile-add-btn')!.addEventListener('click', () => {
+      const name = window.prompt('Name for the new profile (kept on this device only):');
+      if (!name || !name.trim()) return;
+      const p = createProfile(name);
+      setActiveProfile(p.id);
+      location.reload();
+    });
+  }
+  renderProfileBar();
+
+  // Daily goal ring (bar) + streak
+  void (async () => {
+    try {
+      const log = await loadDaily();
+      const today = countOn(log);
+      const streak = streakOf(log);
+      const sub = root.querySelector('#train-sub');
+      if (sub) {
+        const donePart = today >= DAILY_GOAL ? `✅ Today done (${today}/${DAILY_GOAL})` : `Today: ${today}/${DAILY_GOAL} answers`;
+        sub.textContent = `${donePart}${streak > 0 ? ` · 🔥 ${streak}-day streak` : ''} — puzzles plus the mistakes you made in your own games.`;
+      }
+      const fill = root.querySelector('#goal-fill') as HTMLElement | null;
+      if (fill) fill.style.width = `${Math.min(100, Math.round((today / DAILY_GOAL) * 100))}%`;
+      const dbtn = root.querySelector('#daily-btn') as HTMLButtonElement | null;
+      if (dbtn) dbtn.textContent = today >= DAILY_GOAL ? `▶ Today's training — goal done ✓ (${today})` : `▶ Today's training (${today}/${DAILY_GOAL})`;
+    } catch { /* storage blocked */ }
+  })();
   root.querySelector('#placement-btn')!.addEventListener('click', () => {
     navigate({ to: 'placement' });
   });
@@ -195,6 +262,15 @@ export function startScreen(root: HTMLElement): () => void {
       root.querySelectorAll('[data-theme]').forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
       setThemeIndex(idx);
+    });
+  });
+  root.querySelectorAll('[data-words]').forEach(btn => {
+    const on = (btn as HTMLElement).dataset.words === '1';
+    if (on === getKidWords()) btn.classList.add('selected');
+    btn.addEventListener('click', () => {
+      root.querySelectorAll('[data-words]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      setKidWords(on);
     });
   });
   root.querySelectorAll('[data-pieces]').forEach(btn => {
@@ -219,10 +295,12 @@ export function startScreen(root: HTMLElement): () => void {
   // Nothing exists anywhere else — this is the whole dataset.
   root.querySelector('#erase-data-btn')!.addEventListener('click', async () => {
     if (!confirm('Erase ALL local data? Your games, progress and settings on this device will be deleted.')) return;
-    await new Promise<void>((resolve) => {
-      const req = indexedDB.deleteDatabase('chessy');
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
-    });
+    for (const name of allDbNames()) {
+      await new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase(name);
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      });
+    }
     localStorage.clear();
     location.reload();
   });

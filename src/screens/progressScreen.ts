@@ -1,5 +1,5 @@
 import { navigate } from '../main';
-import { dbAll, dbGet } from '../storage/db';
+import { dbAll, dbGet, dbPut, dbClear } from '../storage/db';
 import { pickDue, type Card } from '../learning/srs';
 import { PUZZLES } from '../curriculum/puzzles';
 import type { ArchivedGame } from './reviewScreen';
@@ -18,6 +18,9 @@ export function progressScreen(root: HTMLElement): () => void {
       <div class="panel-btns">
         <button class="btn-secondary" id="prog-export-btn" title="Download all your local Chessy data as a JSON file">📤 Export my data (JSON)</button>
         <button class="btn-secondary" id="prog-print-btn" title="Print this page or save it as a PDF">🖨 Print / save PDF</button>
+        <button class="btn-secondary" id="prog-backup-btn" title="Save games, cards and settings of this profile into one file">💾 Backup profile</button>
+        <button class="btn-secondary" id="prog-restore-btn" title="Load a backup file — replaces this profile's data">📥 Restore backup</button>
+        <input type="file" id="prog-restore-file" accept=".json,application/json" style="display:none">
         <button class="btn-secondary" id="prog-menu-btn">Main Menu</button>
       </div>
     </div>
@@ -191,6 +194,42 @@ export function progressScreen(root: HTMLElement): () => void {
     URL.revokeObjectURL(url);
   });
   root.querySelector('#prog-print-btn')!.addEventListener('click', () => window.print());
+
+  // ── Backup / restore (one file, stays local) ────────────────────────────────
+  root.querySelector('#prog-backup-btn')!.addEventListener('click', async () => {
+    const stores = {
+      games: await dbAll('games'),
+      cards: await dbAll('cards'),
+      profile: await dbAll('profile'),
+    };
+    const bundle = { app: 'chessy-backup', v: 1, exportedAt: new Date().toISOString(), stores };
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chessy-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+  const restoreFile = root.querySelector('#prog-restore-file') as HTMLInputElement;
+  root.querySelector('#prog-restore-btn')!.addEventListener('click', () => restoreFile.click());
+  restoreFile.addEventListener('change', async () => {
+    const f = restoreFile.files?.[0];
+    if (!f) return;
+    try {
+      const bundle = JSON.parse(await f.text());
+      if (bundle?.app !== 'chessy-backup' || !bundle?.stores) { alert('That is not a Chessy backup file.'); return; }
+      if (!confirm('Replace ALL data in this profile with the backup? This cannot be undone.')) return;
+      for (const store of ['games', 'cards', 'profile']) {
+        await dbClear(store);
+        for (const rec of (bundle.stores[store] ?? [])) await dbPut(store, rec);
+      }
+      alert('Backup restored ✓');
+      location.reload();
+    } catch (e) {
+      alert('Could not read that backup file: ' + (e as Error).message);
+    }
+  });
   root.querySelector('#prog-menu-btn')!.addEventListener('click', () => navigate({ to: 'start' }));
 
   return () => { killed = true; };

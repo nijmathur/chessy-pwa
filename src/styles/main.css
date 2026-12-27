@@ -265,3 +265,25 @@ button:disabled { opacity: 0.4; cursor: default; }
 .rating-chart { width: 100%; max-width: 320px; height: 70px; display: block; margin: 4px auto; }
 .heat-bar { height: 10px; border-radius: 5px; background: var(--accent); min-width: 6px; }
 .heat-table td:first-child { white-space: nowrap; font-size: 12px; }
+
+/* Local profiles bar on the start screen */
+.profile-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 2px 0 10px; }
+.profile-bar .option-btn { padding: 4px 10px; font-size: 12px; min-height: 28px; }
+
+/* Daily goal bar (start screen) */
+.goal-bar { height: 6px; border-radius: 3px; background: var(--surface-hi); overflow: hidden; margin: 4px 0 8px; }
+.goal-fill { height: 100%; width: 0%; background: var(--accent); transition: width .3s; }
+.moment-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.moment-btns .btn-secondary { padding: 4px 10px; font-size: 11px; }
+
+/* Arcade */
+.arc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 340px; margin: 12px auto; }
+.arc-card { aspect-ratio: 1; font-size: 28px; display: flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+.arc-card.open { background: var(--surface-hi); }
+.arc-card.done { opacity: .35; }
+.arc-board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(92vw, 420px); margin: 12px auto; border: 1px solid var(--border); }
+.arc-sq { aspect-ratio: 1; padding: 0; min-height: 0; font-size: 22px; line-height: 1; border: none; border-radius: 0; background: #3A3A3A; color: #EEE; }
+.arc-sq.light { background: #555; }
+.arc-sq.knight { color: #7FB2FF; font-weight: 700; }
+.arc-sq.target { background: #4CAF50; color: #000; }

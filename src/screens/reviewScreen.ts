@@ -1,9 +1,10 @@
 import { navigate } from '../main';
-import { buildPgn, downloadPgn, type PgnResult } from '../board/moveGuard';
+import { applyMove, buildPgn, downloadPgn, type PgnResult } from '../board/moveGuard';
 import { Chess } from 'chess.js';
 import { MOVE_CLASS_LABEL, MOVE_CLASS_NAG } from '../engine/winprob';
 import { StockfishClient, reviewGame, winPercentForMover } from '../engine/stockfishClient';
 import { whatWentWrong, whatTheBestMoveBuys } from '../engine/explanations';
+import { getKidWords } from '../board/sound';
 import { dbGet, dbPut } from '../storage/db';
 import { ChessBoard } from '../board/ChessBoard';
 
@@ -30,6 +31,10 @@ export interface ArchivedGame {
   playerColor: 'w' | 'b';
   difficulty: string;
   result: PgnResult;
+  /** From imported PGN headers (optional). */
+  white?: string;
+  black?: string;
+  event?: string;
   review?: ReviewSummary;
 }
 
@@ -138,8 +143,81 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
 
   const CLASS_SYMBOL: Record<string, string> = { inaccuracy: '?!', mistake: '?', blunder: '??' };
 
+  // ── "Try it yourself" mode: the player attempts the best move on the board ──
+  let tryState: {
+    ply: number;
+    best: string;
+    chess: Chess;
+    orientation: 'w' | 'b';
+    selected: string | null;
+    targets: Set<string>;
+  } | null = null;
+
+  function renderTry(): void {
+    if (!tryState) return;
+    const t = tryState;
+    board.render({
+      fen: t.chess.fen(),
+      playerColor: t.orientation,
+      selectedSquare: t.selected,
+      targetSquares: t.targets,
+      lastMoveFrom: null, lastMoveTo: null,
+      suggestedFrom: null, suggestedTo: null,
+    });
+  }
+
+  function startTry(ply: number): void {
+    if (!game) return;
+    const fen = game.fensBefore[ply];
+    const best = plies[ply]?.bestUci;
+    if (!fen || !best) return;
+    tryState = {
+      ply,
+      best: best.slice(0, 4),
+      chess: new Chess(fen),
+      orientation: new Chess(fen).turn() === 'w' ? 'w' : 'b',
+      selected: null,
+      targets: new Set(),
+    };
+    renderTry();
+    captionEl.innerHTML = `🎯 <strong>Your turn</strong> — find the best move (move ${Math.floor(ply / 2) + 1}). Tap a piece, then its square.`;
+    board.onSquareClick = (sq: string) => handleTryClick(sq);
+  }
+
+  function handleTryClick(sq: string): void {
+    const t = tryState;
+    if (!t || !game) return;
+    const piece = t.chess.get(sq as never);
+    if (piece && piece.color === t.chess.turn()) {
+      t.selected = sq;
+      t.targets = new Set(t.chess.moves({ verbose: true, square: sq as never }).map(m => m.to));
+      renderTry();
+      return;
+    }
+    if (t.selected && t.targets.has(sq)) {
+      const cand = t.chess.moves({ verbose: true, square: t.selected as never }).find(m => m.to === sq);
+      const mv = cand ? applyMove(t.chess, { from: t.selected, to: sq, promotion: cand.promotion }) : null;
+      if (mv) {
+        const uci = t.selected + sq;
+        if (uci === t.best) {
+          captionEl.innerHTML = `✓ <strong>That's it — ${mv.san}</strong> is the best move!`;
+        } else {
+          captionEl.innerHTML = `✗ ${mv.san} isn't the best move here — try again (the clue is in the moment card).`;
+          t.chess = new Chess(game.fensBefore[t.ply]);
+        }
+        t.selected = null; t.targets = new Set();
+        renderTry();
+      }
+      return;
+    }
+    t.selected = null; t.targets = new Set();
+    renderTry();
+  }
+
   /** Show the position BEFORE ply i on the board: olive = played, blue = engine. */
   function showPly(i: number): void {
+    board.onSquareClick = null;
+    tryState = null;
     if (!game || !game.fensBefore[i]) return;
     const before = new Chess(game.fensBefore[i]);
     const mover = before.turn() === 'w' ? 'w' : 'b';
@@ -195,8 +273,10 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       // Both halves of the teachable moment:
       //  1) what went wrong with the move you played
       //  2) what the engine's move buys instead
-      const wrong = whatWentWrong(fenBefore, playedUci).map(r => r.text);
-      const right = best ? whatTheBestMoveBuys(fenBefore, best).map(r => r.text) : [];
+      const kid = getKidWords();
+      const pick = (r: { text: string; short?: string }): string => (kid ? (r.short ?? r.text) : r.text);
+      const wrong = whatWentWrong(fenBefore, playedUci).map(pick);
+      const right = best ? whatTheBestMoveBuys(fenBefore, best).map(pick) : [];
       if (wrong.length === 0 && right.length === 0) {
         wrong.push(`${MOVE_CLASS_LABEL[p.cls]} — the engine's evaluation dropped noticeably.`);
       }
@@ -212,7 +292,11 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
           ${wrong.length ? `<div class="moment-why"><strong>What went wrong:</strong></div>${wrong.map(t => `<div class="moment-why">• ${t}</div>`).join('')}` : ''}
           ${bestSan ? `<div class="moment-why"><strong>Better: ${bestSan}</strong></div>` : ''}
           ${right.map(t => `<div class="moment-why">• ${t}</div>`).join('')}
-          ${best ? `<button class="btn-secondary moment-drill" data-fen="${fenBefore}" data-best="${best}" title="Saves this position as a spaced-repetition card — it comes back in Daily Training until you solve it">Add to Blunder Gym</button>` : ''}
+          ${best ? `<div class="moment-btns">
+            <button class="btn-secondary moment-try" data-ply="${i}" title="Try to find the best move yourself before reading the answer">🎯 Try it</button>
+            <button class="btn-secondary moment-play" data-ply="${i}" title="Start a free game from this position">▶ Play from here</button>
+            <button class="btn-secondary moment-drill" data-fen="${fenBefore}" data-best="${best}" title="Saves this position as a spaced-repetition card — it comes back in Daily Training until you solve it">Add to Blunder Gym</button>
+          </div>` : ''}
         </div>`);
     });
     momentsEl.innerHTML = cards.length
@@ -224,7 +308,7 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
       if (ply < 0) return;
       (card as HTMLElement).style.cursor = 'pointer';
       card.addEventListener('click', (ev) => {
-        if ((ev.target as HTMLElement).closest('.moment-drill')) return;
+        if ((ev.target as HTMLElement).closest('.moment-drill, .moment-try, .moment-play')) return;
         showPly(ply);
       });
     });
@@ -241,6 +325,17 @@ export function reviewScreen(root: HTMLElement, params: ReviewParams): () => voi
         (btn as HTMLButtonElement).disabled = true;
       });
     });
+    // "Try it" → attempt the position on the board before reading the answer
+    momentsEl.querySelectorAll('.moment-try').forEach(btn => btn.addEventListener('click', () => {
+      startTry(parseInt((btn as HTMLElement).dataset.ply ?? '0', 10));
+    }));
+    // "Play from here" → start a casual game from the position before the move
+    momentsEl.querySelectorAll('.moment-play').forEach(btn => btn.addEventListener('click', () => {
+      const ply = parseInt((btn as HTMLElement).dataset.ply ?? '0', 10);
+      const fen = game?.fensBefore[ply];
+      if (!fen) return;
+      navigate({ to: 'game', params: { playerColor: new Chess(fen).turn(), difficulty: 'Medium', engine: 'instant', fen } });
+    }));
   }
 
   // Annotated PGN export
